@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 const pictograms = {
-  university: <><path d="m3 9 9-5 9 5M4 10h16M6 10v7m4-7v7m4-7v7m4-7v7M4 18h16m-17 3h18"/></>,
   graduation: <><path d="m2 10 10-5 10 5-10 5-10-5Zm4 2v5c3 3 9 3 12 0v-5m4-2v6"/></>,
   user: <><circle cx="12" cy="8" r="3.25"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></>,
   lock: <><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></>,
@@ -53,6 +52,19 @@ function Logo({ icon, children }: { icon: IconName; children: ReactNode }) {
   return <div className="flex min-h-12 items-center justify-center gap-2 rounded-lg border border-soft bg-page px-3 text-sm font-semibold text-upjv sm:px-4"><Icon name={icon}/>{children}</div>
 }
 
+function BrandLogo({ file, name, width, height, className }: {
+  file: string
+  name: string
+  width: number
+  height: number
+  className: string
+}) {
+  const [failed, setFailed] = useState(false)
+  return failed
+    ? <span className="text-sm font-semibold text-upjv">{name}</span>
+    : <img src={`${import.meta.env.BASE_URL}logos/${file}`} alt={name} width={width} height={height} className={className} onError={() => setFailed(true)}/>
+}
+
 function ProfileCard({ profile }: { profile: Profile }) {
   return <a href={profileLink(profile)} className="group flex min-h-16 items-center gap-3 rounded-lg border border-soft bg-page px-3 py-2 text-sm leading-5 font-semibold text-upjv hover:border-upjv hover:bg-soft">
     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-soft group-hover:bg-white"><Icon name={profile.icon} size={18}/></span>
@@ -74,9 +86,10 @@ function Login() {
   return <>
     <section aria-labelledby="titre-connexion" className="w-full max-w-[640px] rounded-lg border border-soft bg-white p-6 shadow-[0_16px_48px_-16px_#002E5A33,0_2px_8px_-4px_#002E5A33] sm:p-10">
       <header className="text-center">
-        <div className="flex flex-wrap justify-center gap-3">
-          <Logo icon="university">Logo UPJV</Logo>
-          <Logo icon="graduation">Logo MIAGE</Logo>
+        <div className="flex items-center justify-center gap-4 sm:gap-6">
+          <BrandLogo file="upjv-bleu.png" name="Université de Picardie Jules Verne (UPJV)" width={802} height={929} className="h-14 w-auto shrink-0 sm:h-[72px]"/>
+          <div aria-hidden="true" className="h-10 w-px shrink-0 bg-soft"/>
+          <BrandLogo file="miage-amiens.png" name="MIAGE Amiens – Réseau des MIAGE de France" width={1024} height={235} className="h-auto min-w-0 w-40 object-contain sm:w-52"/>
         </div>
         <h1 id="titre-connexion" className="mt-6 text-[26px] leading-tight font-bold tracking-[-0.035em] text-upjv sm:text-[30px]">Suivi des étudiants – Master MIAGE</h1>
         <p className="mt-2 text-sm leading-6">Espace de suivi des stages et de l’alternance</p>
