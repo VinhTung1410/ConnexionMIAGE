@@ -34,15 +34,14 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 const profiles = [
   { key: 'etudiant', name: 'Étudiant', icon: 'graduation', frame: 2 },
   { key: 'tuteur-universitaire', name: 'Tuteur universitaire', icon: 'book', frame: 5 },
-  { key: 'tuteur-entreprise', name: 'Tuteur entreprise', icon: 'briefcase', frame: null },
+  { key: 'tuteur-entreprise', name: 'Tuteur entreprise', icon: 'briefcase', frame: 6 },
   { key: 'responsable-stages', name: 'Responsable des stages et de l’alternance', icon: 'clipboard', frame: 3 },
   { key: 'responsable-annee', name: 'Responsable d’année', icon: 'calendar', frame: 3 },
   { key: 'administrateur', name: 'Administrateur', icon: 'shield', frame: 4 },
 ] as const
 
 type Profile = (typeof profiles)[number]
-type ActiveProfile = Exclude<Profile, { frame: null }>
-const profileLink = (profile: ActiveProfile) => `#cadre-${profile.frame}/${profile.key}`
+const profileLink = (profile: Profile) => `#cadre-${profile.frame}/${profile.key}`
 const primary = 'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-upjv px-4 text-sm font-semibold text-white hover:underline focus-visible:outline-upjv'
 
 function Background() {
@@ -75,12 +74,8 @@ function BrandLogo({ file, name, width, height, className }: {
     : <img src={`${import.meta.env.BASE_URL}logos/${file}`} alt={name} width={width} height={height} className={className} onError={() => setFailed(true)}/>
 }
 
-function ProfileCard({ profile, onSelect }: { profile: Profile; onSelect: (profile: ActiveProfile) => void }) {
+function ProfileCard({ profile, onSelect }: { profile: Profile; onSelect: (profile: Profile) => void }) {
   const style = 'group flex min-h-16 items-center gap-3 rounded-lg border border-soft bg-page px-3 py-2 text-left text-sm leading-5 font-semibold text-upjv'
-  if (profile.frame === null) return <button type="button" disabled className={style}>
-    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-soft"><Icon name={profile.icon} size={18}/></span>
-    <span>{profile.name}<span className="block font-normal text-ink">Non disponible</span></span>
-  </button>
   return <button type="button" onClick={() => onSelect(profile)} className={`${style} cursor-pointer hover:border-upjv hover:bg-soft`}>
     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-soft group-hover:bg-white"><Icon name={profile.icon} size={18}/></span>
     <span className="flex-1">{profile.name}</span>
@@ -88,7 +83,7 @@ function ProfileCard({ profile, onSelect }: { profile: Profile; onSelect: (profi
   </button>
 }
 
-function Login({ onSelect }: { onSelect: (profile: ActiveProfile) => void }) {
+function Login({ onSelect }: { onSelect: (profile: Profile) => void }) {
   const [showPassword, setShowPassword] = useState(false)
   const [showLoginHint, setShowLoginHint] = useState(false)
   const recovery = useRef<HTMLDialogElement>(null)
@@ -176,7 +171,7 @@ const workspaces = {
     rows: [
       ['Camille Moreau', 'Étudiant', 'validé'],
       ['Sophie Laurent', 'Tuteur universitaire', 'validé'],
-      ['Nicolas Petit', 'Tuteur entreprise', 'en-attente'],
+      ['Paul Girard', 'Tuteur entreprise', 'en-attente'],
     ],
   },
 } as const
@@ -187,7 +182,7 @@ const badges = {
   'urgent': { text: 'Urgent', color: 'bg-[#FCE8E8] text-[#9C232A]' },
 }
 
-function Workspace({ profile }: { profile: Extract<ActiveProfile, { frame: 3 | 4 }> }) {
+function Workspace({ profile }: { profile: Extract<Profile, { frame: 3 | 4 }> }) {
   const content = workspaces[profile.frame]
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [profile])
@@ -218,10 +213,11 @@ const [student, universityTutor, companyTutor] = profiles
 const participants = [
   { ...student, person: 'Léa Martin', initials: 'LM', shortRole: 'Étudiant' },
   { ...universityTutor, person: 'Mme Lapujade', initials: 'ML', shortRole: 'Tuteur univ.' },
-  { ...companyTutor, person: 'Nicolas Petit', initials: 'NP', shortRole: 'Tuteur entreprise' },
+  { ...companyTutor, person: 'Paul Girard', initials: 'PG', shortRole: 'Tuteur entreprise' },
 ] as const
 type Visit = { company: string; address: string; date: string; modality: string }
 type ParticipantKey = (typeof participants)[number]['key']
+type TutorParticipant = Exclude<(typeof participants)[number], { key: typeof student.key }>
 type VisitProposal = Visit & { proposer: ParticipantKey; approvals: ParticipantKey[] }
 type Feasibility = { company: string; address: string; mission: string; tutor: string; contract: string; start: string; end: string; file: File | null }
 
@@ -261,10 +257,11 @@ function PanelHeading({ icon, title, description }: { icon: IconName; title: str
   </div>
 }
 
-function VisitStatus() {
-  return <div className={`flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold ${badges['en-attente'].color}`}>
-    <Icon name="clock" size={18}/>
-    Date proposée – en attente de validation
+function VisitStatus({ visit }: { visit: VisitProposal }) {
+  const complete = visit.approvals.length === participants.length
+  return <div className={`flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold ${badges[complete ? 'validé' : 'en-attente'].color}`}>
+    <Icon name={complete ? 'check' : 'clock'} size={18}/>
+    {complete ? 'Date validée par les trois participants' : 'Date proposée – en attente de validation'}
   </div>
 }
 
@@ -288,7 +285,7 @@ function ValidationPanel({ visit, onApprove }: { visit: VisitProposal | null; on
     <PanelHeading icon="shield" title="Suivi de la validation" description="Accord des trois participants"/>
     <div className="mt-5 grid gap-3">
       <div role="status" aria-atomic="true">
-        {visit ? <><VisitStatus/><p className="mt-3 flex items-center gap-2 text-sm font-semibold text-upjv"><Icon name="calendar" size={16}/>{fullDate(visit.date)} · {visit.modality}</p></> : <p className="rounded-lg bg-page px-3 py-3 text-sm">Aucune date proposée pour le moment.</p>}
+        {visit ? <><VisitStatus visit={visit}/><p className="mt-3 flex items-center gap-2 text-sm font-semibold text-upjv"><Icon name="calendar" size={16}/>{fullDate(visit.date)} · {visit.modality}</p></> : <p className="rounded-lg bg-page px-3 py-3 text-sm">Aucune date proposée pour le moment.</p>}
       </div>
       {onApprove && <button type="button" className={secondary} onClick={onApprove}><Icon name="check" size={17}/>Valider la nouvelle date</button>}
       <div className="flex items-center gap-3">
@@ -568,14 +565,19 @@ function useFollowData() {
 
   function proposeVisit(next: Visit, proposer: ParticipantKey) {
     setVisit({ ...next, proposer, approvals: [proposer] })
-    recordAction(proposer === student.key ? 'Date de visite proposée – en attente de validation' : `Nouvelle date de visite proposée par Mme Lapujade – ${fullDate(next.date)}`, 'en-attente', 'proposition-exemple')
+    const person = participants.find(({ key }) => key === proposer)?.person
+    recordAction(proposer === student.key ? 'Date de visite proposée – en attente de validation' : `Nouvelle date de visite proposée par ${person} – ${fullDate(next.date)}`, 'en-attente', 'proposition-exemple')
   }
 
   function approveVisit(proposal: VisitProposal, actor: ParticipantKey) {
     if (proposal.approvals.includes(actor)) return
-    setVisit({ ...proposal, approvals: [...proposal.approvals, actor] })
+    const approvals = [...proposal.approvals, actor]
+    setVisit({ ...proposal, approvals })
     const person = participants.find(({ key }) => key === actor)?.person
-    recordAction(`${person} a validé la visite du ${fullDate(proposal.date)}`, 'validé')
+    recordAction(approvals.length === participants.length
+      ? `Visite du ${fullDate(proposal.date)} validée par les trois participants`
+      : `${person} a validé la visite du ${fullDate(proposal.date)}`, 'validé',
+      approvals.length === participants.length ? 'proposition-exemple' : undefined)
   }
 
   return { sampleVisit, visit, feasibility, setFeasibility, summaries, activity, recordAction, submitSummary, reviewSummary, proposeVisit, approveVisit }
@@ -715,7 +717,7 @@ function FollowWorkspace({ data }: { data: FollowData }) {
             <details className={`${panelClass} mt-4 px-5 sm:px-6`}>
               <summary className="min-h-12 cursor-pointer py-3 text-sm font-semibold text-upjv">Récapitulatif de la visite et de la fiche de faisabilité</summary>
               <div className="pb-5">
-            {visit ? <div className="mt-5 grid gap-4"><VisitStatus/><VisitDetails visit={visit}/></div> : <p className="mt-3 text-sm">Aucune date de visite n’a été proposée.</p>}
+            {visit ? <div className="mt-5 grid gap-4"><VisitStatus visit={visit}/><VisitDetails visit={visit}/></div> : <p className="mt-3 text-sm">Aucune date de visite n’a été proposée.</p>}
             <h3 className="mt-6 text-base font-bold text-upjv">Fiche de faisabilité</h3>
             {feasibility ? <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
               {[
@@ -760,10 +762,12 @@ function FollowWorkspace({ data }: { data: FollowData }) {
   </>
 }
 
-function UniversityVisit({ data }: { data: FollowData }) {
+function TutorVisit({ data, tutor }: { data: FollowData; tutor: TutorParticipant }) {
   const { sampleVisit, visit, approveVisit, proposeVisit } = data
   const proposal: VisitProposal = visit ?? { ...sampleVisit, proposer: student.key, approvals: [student.key] }
-  const hasApproved = proposal.approvals.includes(universityTutor.key)
+  const hasApproved = proposal.approvals.includes(tutor.key)
+  const proposerName = participants.find(({ key }) => key === proposal.proposer)?.person
+  const otherTutorRole = tutor.key === universityTutor.key ? 'le tuteur entreprise' : 'le tuteur universitaire'
   const dateDialog = useRef<HTMLDialogElement>(null)
   const [date, setDate] = useState('')
   const [dateError, setDateError] = useState(false)
@@ -774,7 +778,7 @@ function UniversityVisit({ data }: { data: FollowData }) {
       setDateError(true)
       return
     }
-    proposeVisit({ company: proposal.company, address: proposal.address, modality: proposal.modality, date }, universityTutor.key)
+    proposeVisit({ company: proposal.company, address: proposal.address, modality: proposal.modality, date }, tutor.key)
     dateDialog.current?.close()
   }
 
@@ -783,12 +787,12 @@ function UniversityVisit({ data }: { data: FollowData }) {
     <p className="mt-1 text-sm leading-6">Consultez la proposition et suivez l’accord des trois participants.</p>
     <div className={visitGrid}>
       <section className={`${panelClass} p-5 sm:p-6`}>
-        <PanelHeading icon="calendar" title="Proposition de visite" description={`Date proposée par ${proposal.proposer === student.key ? 'Léa Martin' : 'Mme Lapujade'}.`}/>
+        <PanelHeading icon="calendar" title="Proposition de visite" description={`Date proposée par ${proposerName}.`}/>
         <div className="mt-5"><VisitDetails visit={proposal}/></div>
         <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-soft pt-4">
           {hasApproved
-            ? <div role="status" className={`flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${badges.validé.color}`}><Icon name="check" size={18}/>{proposal.proposer === universityTutor.key ? 'Vous avez proposé cette date' : 'Vous avez validé cette date'}</div>
-            : <button type="button" className={primary} onClick={() => approveVisit(proposal, universityTutor.key)}><Icon name="check" size={18}/>Valider</button>}
+            ? <div role="status" className={`flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${badges.validé.color}`}><Icon name="check" size={18}/>{proposal.proposer === tutor.key ? 'Vous avez proposé cette date' : 'Vous avez validé cette date'}</div>
+            : <button type="button" className={primary} onClick={() => approveVisit(proposal, tutor.key)}><Icon name="check" size={18}/>Valider</button>}
           <button type="button" className={secondary} onClick={() => { setDate(''); setDateError(false); dateDialog.current?.showModal() }}><Icon name="calendar" size={18}/>Proposer une autre date</button>
         </div>
       </section>
@@ -796,7 +800,7 @@ function UniversityVisit({ data }: { data: FollowData }) {
     </div>
     <dialog ref={dateDialog} className={`${dialogClass} max-w-md`} aria-labelledby="titre-alternative">
       <h2 id="titre-alternative" className="text-xl font-bold text-upjv">Proposer une autre date</h2>
-      <p className="mt-2 text-sm leading-6">L’étudiante et le tuteur entreprise devront valider la nouvelle date.</p>
+      <p className="mt-2 text-sm leading-6">L’étudiante et {otherTutorRole} devront valider la nouvelle date.</p>
       <form onSubmit={submitDate} className="mt-5 grid gap-4">
         <Field title="Nouvelle date de visite"><input type="date" value={date} onChange={(event) => { setDate(event.target.value); setDateError(false) }} min={localDate()} required className={controlClass} aria-invalid={dateError} aria-describedby={dateError ? 'erreur-alternative' : undefined}/></Field>
         {dateError && <p id="erreur-alternative" role="alert" className="text-sm font-semibold">Choisissez une date différente de la proposition actuelle.</p>}
@@ -809,7 +813,7 @@ function UniversityVisit({ data }: { data: FollowData }) {
   </>
 }
 
-function UniversitySummaries({ data }: { data: FollowData }) {
+function TutorSummaries({ data }: { data: FollowData }) {
   const [target, setTarget] = useState<Summary | null>(null)
   const [comment, setComment] = useState('')
   const [interacted, setInteracted] = useState(false)
@@ -885,18 +889,18 @@ function UniversitySummaries({ data }: { data: FollowData }) {
   </section>
 }
 
-function UniversityWorkspace({ data }: { data: FollowData }) {
+function TutorWorkspace({ data, tutor }: { data: FollowData; tutor: TutorParticipant }) {
   const [section, setSection] = useState<FollowSection>('Visites')
-  return <FollowShell person="Mme Lapujade" role="Tuteur universitaire" initials="ML" section={section} onSection={setSection} activity={data.activity}
+  return <FollowShell person={tutor.person} role={tutor.name} initials={tutor.initials} section={section} onSection={setSection} activity={data.activity}
     intro="Suivez les visites et évaluez les synthèses de votre étudiante.">
-    {section === 'Visites' && <UniversityVisit data={data}/>}
-    {section === 'Synthèses' && <UniversitySummaries data={data}/>}
+    {section === 'Visites' && <TutorVisit data={data} tutor={tutor}/>}
+    {section === 'Synthèses' && <TutorSummaries data={data}/>}
     {section === 'Communication' && <FollowCommunication activity={data.activity}/>}
   </FollowShell>
 }
 
 export default function App() {
-  const [profile, setProfile] = useState<ActiveProfile | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
   const followData = useFollowData()
   const main = useRef<HTMLElement>(null)
 
@@ -909,13 +913,14 @@ export default function App() {
     return () => window.removeEventListener('hashchange', exit)
   }, [])
 
-  function selectProfile(next: ActiveProfile) {
+  function selectProfile(next: Profile) {
     window.history.replaceState(null, '', profileLink(next))
     setProfile(next)
   }
 
   if (profile?.frame === 2) return <FollowWorkspace data={followData}/>
-  if (profile?.frame === 5) return <UniversityWorkspace data={followData}/>
+  if (profile?.frame === 5) return <TutorWorkspace key={profile.key} data={followData} tutor={participants[1]}/>
+  if (profile?.frame === 6) return <TutorWorkspace key={profile.key} data={followData} tutor={participants[2]}/>
 
   return <main ref={main} tabIndex={-1} className="relative isolate grid min-h-dvh place-items-center bg-page px-4 py-6 text-ink sm:px-8">
     <Background/>
