@@ -30,16 +30,16 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 
 const profiles = [
   { key: 'etudiant', name: 'Étudiant', icon: 'graduation', frame: 2 },
-  { key: 'tuteur-universitaire', name: 'Tuteur universitaire', icon: 'book', frame: 2 },
-  { key: 'tuteur-entreprise', name: 'Tuteur entreprise', icon: 'briefcase', frame: 2 },
+  { key: 'tuteur-universitaire', name: 'Tuteur universitaire', icon: 'book', frame: null },
+  { key: 'tuteur-entreprise', name: 'Tuteur entreprise', icon: 'briefcase', frame: null },
   { key: 'responsable-stages', name: 'Responsable des stages et de l’alternance', icon: 'clipboard', frame: 3 },
   { key: 'responsable-annee', name: 'Responsable d’année', icon: 'calendar', frame: 3 },
   { key: 'administrateur', name: 'Administrateur', icon: 'shield', frame: 4 },
 ] as const
 
 type Profile = (typeof profiles)[number]
-const profileLink = (profile: Profile) => `#cadre-${profile.frame}/${profile.key}`
-const currentProfile = () => profiles.find((profile) => profileLink(profile) === window.location.hash)
+type ActiveProfile = Exclude<Profile, { frame: null }>
+const profileLink = (profile: ActiveProfile) => `#cadre-${profile.frame}/${profile.key}`
 const primary = 'flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-upjv px-4 text-sm font-semibold text-white hover:underline focus-visible:outline-upjv'
 
 function Background() {
@@ -72,22 +72,28 @@ function BrandLogo({ file, name, width, height, className }: {
     : <img src={`${import.meta.env.BASE_URL}logos/${file}`} alt={name} width={width} height={height} className={className} onError={() => setFailed(true)}/>
 }
 
-function ProfileCard({ profile }: { profile: Profile }) {
-  return <a href={profileLink(profile)} className="group flex min-h-16 items-center gap-3 rounded-lg border border-soft bg-page px-3 py-2 text-sm leading-5 font-semibold text-upjv hover:border-upjv hover:bg-soft">
+function ProfileCard({ profile, onSelect }: { profile: Profile; onSelect: (profile: ActiveProfile) => void }) {
+  const style = 'group flex min-h-16 items-center gap-3 rounded-lg border border-soft bg-page px-3 py-2 text-left text-sm leading-5 font-semibold text-upjv'
+  if (profile.frame === null) return <button type="button" disabled className={style}>
+    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-soft"><Icon name={profile.icon} size={18}/></span>
+    <span>{profile.name}<span className="block font-normal text-ink">Non disponible</span></span>
+  </button>
+  return <button type="button" onClick={() => onSelect(profile)} className={`${style} cursor-pointer hover:border-upjv hover:bg-soft`}>
     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-soft group-hover:bg-white"><Icon name={profile.icon} size={18}/></span>
     <span className="flex-1">{profile.name}</span>
     <Icon name="chevron" size={16}/>
-  </a>
+  </button>
 }
 
-function Login() {
+function Login({ onSelect }: { onSelect: (profile: ActiveProfile) => void }) {
   const [showPassword, setShowPassword] = useState(false)
+  const [showLoginHint, setShowLoginHint] = useState(false)
   const recovery = useRef<HTMLDialogElement>(null)
   const inputClass = 'min-h-12 w-full rounded-lg border border-upjv/25 bg-white py-2 pr-4 pl-11 text-sm text-ink placeholder:text-ink hover:border-upjv'
 
   function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    window.location.hash = profileLink(profiles[0])
+    setShowLoginHint(true)
   }
 
   return <>
@@ -126,6 +132,7 @@ function Login() {
           <a href="#mot-de-passe-oublie" onClick={(event) => { event.preventDefault(); recovery.current?.showModal() }} className="inline-flex min-h-11 items-center rounded-lg text-sm font-semibold text-upjv underline decoration-upjv/40 underline-offset-4 hover:decoration-upjv">Mot de passe oublié ?</a>
         </div>
         <button className={`${primary} w-full`} type="submit">Se connecter <Icon name="arrow" size={18}/></button>
+        {showLoginHint && <p role="status" className="mt-3 text-center text-sm">Pour vous connecter à la démonstration, choisissez un profil ci-dessous.</p>}
       </form>
 
       <section aria-labelledby="choix-profil" className="mt-6">
@@ -136,7 +143,7 @@ function Login() {
         </div>
         <p className="mt-2 text-center text-sm leading-5">Accédez à un espace de démonstration sans identifiant.</p>
         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {profiles.map((profile) => <ProfileCard key={profile.key} profile={profile}/>)}
+          {profiles.map((profile) => <ProfileCard key={profile.key} profile={profile} onSelect={onSelect}/>)}
         </div>
       </section>
     </section>
@@ -177,7 +184,7 @@ const badges = {
   'urgent': { text: 'Urgent', color: 'bg-[#FCE8E8] text-[#9C232A]' },
 }
 
-function Workspace({ profile }: { profile: Exclude<Profile, { frame: 2 }> }) {
+function Workspace({ profile }: { profile: Exclude<ActiveProfile, { frame: 2 }> }) {
   const content = workspaces[profile.frame]
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [profile])
@@ -206,13 +213,11 @@ function Workspace({ profile }: { profile: Exclude<Profile, { frame: 2 }> }) {
 
 const [student, universityTutor, companyTutor] = profiles
 const participants = [
-  { ...student, person: 'Camille Moreau', initials: 'CM', shortRole: 'Étudiant' },
+  { ...student, person: 'Léa Martin', initials: 'LM', shortRole: 'Étudiant' },
   { ...universityTutor, person: 'Sophie Laurent', initials: 'SL', shortRole: 'Tuteur univ.' },
   { ...companyTutor, person: 'Nicolas Petit', initials: 'NP', shortRole: 'Tuteur entreprise' },
 ] as const
-type FollowProfile = Extract<Profile, { frame: 2 }>
-type Role = FollowProfile['key']
-type Visit = { company: string; address: string; date: string; modality: string; proposer: Role; approvals: Role[] }
+type Visit = { company: string; address: string; date: string; modality: string }
 type Feasibility = { company: string; address: string; mission: string; tutor: string; contract: string; start: string; end: string; file: File | null }
 
 const sections = [
@@ -235,8 +240,6 @@ const initialVisit = (): Visit => ({
   address: '12 rue des Jacobins, 80000 Amiens',
   date: localDate(14),
   modality: 'Présentiel',
-  proposer: 'etudiant',
-  approvals: ['etudiant'],
 })
 
 function Field({ title, children }: { title: string; children: ReactNode }) {
@@ -250,10 +253,10 @@ function PanelHeading({ icon, title, description }: { icon: IconName; title: str
   </div>
 }
 
-function VisitStatus({ complete }: { complete: boolean }) {
-  return <div className={`flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold ${badges[complete ? 'validé' : 'en-attente'].color}`} role="status">
-    <Icon name={complete ? 'check' : 'clock'} size={18}/>
-    {complete ? 'Date validée par les trois participants' : 'Date proposée – en attente de validation'}
+function VisitStatus() {
+  return <div className={`flex items-center gap-2 rounded-lg px-3 py-3 text-sm font-semibold ${badges['en-attente'].color}`}>
+    <Icon name="clock" size={18}/>
+    Date proposée – en attente de validation
   </div>
 }
 
@@ -271,74 +274,53 @@ function VisitDetails({ visit }: { visit: Visit }) {
   </dl>
 }
 
-function ValidationPanel({ visit, isStudent, needsApproval, onApprove }: {
-  visit: Visit; isStudent: boolean; needsApproval: boolean; onApprove: () => void
-}) {
+function ValidationPanel({ visit }: { visit: Visit | null }) {
   return <aside className={`${panelClass} p-5 sm:p-6`} aria-label="Suivi de la validation">
     <PanelHeading icon="shield" title="Suivi de la validation" description="Accord des trois participants"/>
     <div className="mt-5 grid gap-3">
-      {isStudent && <><VisitStatus complete={visit.approvals.length === 3}/><p className="flex items-center gap-2 text-sm font-semibold text-upjv" aria-live="polite"><Icon name="calendar" size={16}/><span className="sr-only">Date proposée : </span>{fullDate(visit.date)}</p></>}
-      {isStudent && needsApproval && <button type="button" onClick={onApprove} className={secondary}>Valider</button>}
+      <div role="status" aria-atomic="true">
+        {visit ? <><VisitStatus/><p className="mt-3 flex items-center gap-2 text-sm font-semibold text-upjv"><Icon name="calendar" size={16}/>{fullDate(visit.date)} · {visit.modality}</p></> : <p className="rounded-lg bg-page px-3 py-3 text-sm">Aucune date proposée pour le moment.</p>}
+      </div>
       <div className="flex items-center gap-3">
-        <progress aria-label="Validations obtenues" max={3} value={visit.approvals.length} className="h-2 w-full overflow-hidden rounded-lg bg-soft [&::-moz-progress-bar]:bg-upjv [&::-webkit-progress-bar]:bg-soft [&::-webkit-progress-value]:bg-upjv"/>
-        <span className="shrink-0 text-sm font-semibold text-upjv">{visit.approvals.length} sur 3</span>
+        <progress aria-label="Validations obtenues" max={3} value={visit ? 1 : 0} className="h-2 w-full overflow-hidden rounded-lg bg-soft [&::-moz-progress-bar]:bg-upjv [&::-webkit-progress-bar]:bg-soft [&::-webkit-progress-value]:bg-upjv"/>
+        <span className="shrink-0 text-sm font-semibold text-upjv">{visit ? 1 : 0} sur 3</span>
       </div>
     </div>
     <ul className="mt-4 divide-y divide-soft border-t border-soft">
       {participants.map(({ key, person, initials, shortRole, name }) => {
-        const approved = visit.approvals.includes(key)
+        const approved = key === student.key
         return <li key={key} className="flex items-center gap-3 py-3">
           <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">{initials}</span>
           <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-upjv">{person}</p><p className="text-sm" aria-label={name}>{shortRole}</p></div>
-          <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${badges[approved ? 'validé' : 'en-attente'].color}`} role="img" aria-label={approved ? 'Validé' : 'En attente'} title={approved ? 'Validé' : 'En attente'}><Icon name={approved ? 'check' : 'clock'} size={16}/></span>
+          {visit && <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${badges[approved ? 'validé' : 'en-attente'].color}`} role="img" aria-label={approved ? 'Validé' : 'En attente'} title={approved ? 'Validé' : 'En attente'}><Icon name={approved ? 'check' : 'clock'} size={16}/></span>}
         </li>
       })}
     </ul>
   </aside>
 }
 
-function FollowWorkspace({ profile }: { profile: FollowProfile }) {
-  const [visit, setVisit] = useState(initialVisit)
+function FollowWorkspace() {
+  const [sampleVisit] = useState(initialVisit)
+  const [visit, setVisit] = useState<Visit | null>(null)
+  const draft = visit ?? sampleVisit
   const [section, setSection] = useState<(typeof sections)[number]['name']>('Visites')
   const [feasibility, setFeasibility] = useState<Feasibility | null>(null)
-  const [activity, setActivity] = useState(() => [`Camille Moreau a proposé une visite le ${fullDate(visit.date)}.`])
+  const [activity, setActivity] = useState<string[]>([])
   const [fileName, setFileName] = useState('')
   const [startDate, setStartDate] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
-  const alternate = useRef<HTMLDialogElement>(null)
   const submission = useRef<HTMLDialogElement>(null)
   const notifications = useRef<HTMLDialogElement>(null)
-  const tabs = useRef<(HTMLAnchorElement | null)[]>([])
-  const participant = participants.find(({ key }) => key === profile.key) ?? participants[0]
-  const isStudent = profile.key === student.key
-  const needsApproval = !visit.approvals.includes(profile.key)
-  const complete = visit.approvals.length === participants.length
   const dialogClass = 'm-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] overflow-y-auto rounded-lg border border-soft bg-white p-6 text-ink backdrop:bg-upjv/50'
 
   useEffect(() => { heading.current?.focus() }, [])
 
-  function propose(next: Omit<Visit, 'approvals' | 'proposer'>) {
-    setVisit({ ...next, proposer: profile.key, approvals: [profile.key] })
-    setActivity((entries) => [`${participant.person} a proposé une visite le ${fullDate(next.date)}.`, ...entries])
-  }
-
-  function approve() {
-    if (!needsApproval) return
-    setVisit((current) => ({ ...current, approvals: [...current.approvals, profile.key] }))
-    setActivity((entries) => [`${participant.person} a validé la visite du ${fullDate(visit.date)}.`, ...entries])
-  }
-
   function proposeFromForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    propose({ company: readField(data, 'entreprise'), address: readField(data, 'adresse'), date: readField(data, 'date'), modality: readField(data, 'modalite') })
-  }
-
-  function proposeAlternate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const date = readField(new FormData(event.currentTarget), 'date')
-    propose({ company: visit.company, address: visit.address, modality: visit.modality, date })
-    alternate.current?.close()
+    const proposal = { company: readField(data, 'entreprise'), address: readField(data, 'adresse'), date: readField(data, 'date'), modality: readField(data, 'modalite') }
+    setVisit(proposal)
+    setActivity((entries) => [`Léa Martin a proposé une visite le ${fullDate(proposal.date)}.`, ...entries])
   }
 
   function submitFeasibility(event: FormEvent<HTMLFormElement>) {
@@ -350,7 +332,7 @@ function FollowWorkspace({ profile }: { profile: FollowProfile }) {
       tutor: readField(data, 'tuteur'), contract: readField(data, 'contrat'), start: readField(data, 'debut'),
       end: readField(data, 'fin'), file: file instanceof File && file.name ? file : null,
     })
-    setActivity((entries) => ['Camille Moreau a déposé la fiche de faisabilité.', ...entries])
+    setActivity((entries) => ['Léa Martin a déposé la fiche de faisabilité.', ...entries])
     submission.current?.close()
   }
 
@@ -365,13 +347,13 @@ function FollowWorkspace({ profile }: { profile: FollowProfile }) {
         <p className="hidden text-sm leading-5 font-semibold sm:block">Suivi des étudiants<br/><span className="font-normal text-soft">Master MIAGE</span></p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button type="button" className="relative grid size-11 cursor-pointer place-items-center rounded-lg border border-white/40 hover:bg-white/15" onClick={() => notifications.current?.showModal()} aria-label={`Notifications : ${needsApproval ? '1 à consulter' : 'aucune à consulter'}`}>
+        <button type="button" className="relative grid size-11 cursor-pointer place-items-center rounded-lg border border-white/40 hover:bg-white/15" onClick={() => notifications.current?.showModal()} aria-label="Notifications : aucune nouvelle notification">
           <Icon name="bell" size={21}/>
-          <span aria-hidden="true" className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-lg border border-white bg-[#AD2531] px-1 text-xs font-bold leading-[18px] text-white">{needsApproval ? 1 : 0}</span>
+          <span aria-hidden="true" className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-lg border border-white bg-[#AD2531] px-1 text-xs font-bold leading-[18px] text-white">0</span>
         </button>
         <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">{participant.initials}</span>
-          <div className="text-sm leading-5"><p className="font-semibold">{participant.person}</p><p className="text-soft">{profile.name}</p></div>
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">LM</span>
+          <p className="text-sm leading-5 font-semibold">Léa Martin <span className="font-normal text-soft">– Étudiant</span></p>
         </div>
         <a href="#connexion" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm font-semibold hover:bg-white/15"><Icon name="exit" size={17}/>Se déconnecter</a>
       </div>
@@ -393,66 +375,43 @@ function FollowWorkspace({ profile }: { profile: FollowProfile }) {
         <div className="flex items-center gap-2 text-sm text-ink"><Icon name="graduation" size={17}/>Master MIAGE <Icon name="chevron" size={14}/><span className="font-semibold text-upjv">{section}</span></div>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 ref={heading} tabIndex={-1} className="text-[32px] leading-tight font-bold tracking-[-0.035em] text-upjv sm:text-[36px]">Espace de suivi</h1>
+            <h1 ref={heading} tabIndex={-1} className="text-[32px] leading-tight font-bold tracking-[-0.035em] text-upjv sm:text-[36px]">Étudiant – Espace de suivi</h1>
             <p className="mt-2 text-sm leading-6 sm:text-base">Coordonnez le suivi des stages et de l’alternance.</p>
           </div>
-          {isStudent && <button type="button" onClick={() => {
+          <button type="button" onClick={() => {
             setFileName('')
             setStartDate(feasibility?.start ?? '')
             submission.current?.showModal()
-          }} className={secondary}><Icon name="upload" size={18}/>Déposer la fiche de faisabilité</button>}
+          }} className={secondary}><Icon name="upload" size={18}/>Déposer la fiche de faisabilité</button>
         </div>
 
-        <div role="tablist" aria-label="Changer de vue" className={`${panelClass} mt-6 flex flex-wrap items-center gap-2 p-2`}>
-          {participants.map((person, index) => <a key={person.key} ref={(node) => { tabs.current[index] = node }} href={profileLink(person)} id={`vue-${person.key}`} role="tab" aria-selected={profile.key === person.key} tabIndex={profile.key === person.key ? 0 : -1} aria-controls="contenu-vue"
-            onKeyDown={(event) => {
-              const next = event.key === 'ArrowRight' ? (index + 1) % participants.length
-                : event.key === 'ArrowLeft' ? (index + participants.length - 1) % participants.length
-                  : event.key === 'Home' ? 0 : event.key === 'End' ? participants.length - 1 : null
-              if (next === null) return
-              event.preventDefault()
-              tabs.current[next]?.focus()
-              window.location.hash = profileLink(participants[next])
-            }}
-            className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-upjv sm:px-4 ${profile.key === person.key ? 'bg-soft shadow-[inset_0_-2px_0_#002E5A]' : 'hover:bg-page'}`}><Icon name={person.icon} size={18}/>Vue {person.name}</a>)}
-        </div>
-
-        <div role="tabpanel" id="contenu-vue" aria-labelledby={`vue-${profile.key}`} tabIndex={0} className="mt-8 rounded-lg focus-visible:outline-2 focus-visible:outline-upjv">
+        <div className="mt-8 border-t border-soft pt-6">
           {section === 'Visites' && <>
             <h2 className="text-2xl font-bold tracking-tight text-upjv">Gérer la visite</h2>
             <p className="mt-1 text-sm leading-6">Planifiez la visite et suivez la validation de chaque participant.</p>
             <div className="mt-5 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.58fr)]">
               <section className={`${panelClass} p-5 sm:p-6`}>
-                {isStudent ? <>
-                  <PanelHeading icon="calendar" title="Proposer une date de visite" description="Renseignez le lieu, la date et la modalité de la visite."/>
-                  <form key={`${visit.date}-${visit.company}-${visit.address}-${visit.modality}`} className="mt-5 grid gap-4" onSubmit={proposeFromForm}>
-                    <Field title="Nom de l’entreprise"><input className={controlClass} name="entreprise" required defaultValue={visit.company}/></Field>
-                    <Field title="Adresse réelle du lieu de la visite"><input className={controlClass} name="adresse" required defaultValue={visit.address}/></Field>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <Field title="Date de visite"><input className={controlClass} type="date" name="date" min={localDate()} required defaultValue={visit.date}/></Field>
-                      <Field title="Modalité"><select className={controlClass} name="modalite" defaultValue={visit.modality}><option>Présentiel</option><option>À distance</option></select></Field>
-                    </div>
-                    <div className="mt-1 flex flex-wrap items-center justify-end gap-3 border-t border-soft pt-4">
-                      <button type="submit" className={primary}>Proposer cette date <Icon name="arrow" size={18}/></button>
-                    </div>
-                  </form>
-                </> : <>
-                  <PanelHeading icon="calendar" title="Proposition de visite" description={`Date proposée par ${participants.find(({ key }) => key === visit.proposer)?.person}.`}/>
-                  <div className="mt-5 grid gap-4"><VisitStatus complete={complete}/><VisitDetails visit={visit}/></div>
-                  <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-soft pt-4">
-                    {needsApproval ? <button type="button" onClick={approve} className={primary}><Icon name="check" size={18}/>Valider</button> : <span className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ${badges.validé.color}`}><Icon name="check" size={16}/>Vous avez validé</span>}
-                    <button type="button" onClick={() => alternate.current?.showModal()} className={secondary}>Proposer une autre date</button>
+                <PanelHeading icon="calendar" title="Proposer une date de visite" description="Renseignez le lieu, la date et la modalité de la visite."/>
+                <form className="mt-5 grid gap-4" onSubmit={proposeFromForm}>
+                  <Field title="Nom de l’entreprise"><input className={controlClass} name="entreprise" required defaultValue={draft.company}/></Field>
+                  <Field title="Adresse réelle du lieu de la visite"><input className={controlClass} name="adresse" required defaultValue={draft.address}/></Field>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field title="Date de visite"><input className={controlClass} type="date" name="date" min={localDate()} required defaultValue={draft.date}/></Field>
+                    <Field title="Modalité"><select className={controlClass} name="modalite" defaultValue={draft.modality}><option>Présentiel</option><option>À distance</option></select></Field>
                   </div>
-                </>}
+                  <div className="mt-1 flex flex-wrap items-center justify-end gap-3 border-t border-soft pt-4">
+                    <button type="submit" className={primary}>Proposer cette date <Icon name="arrow" size={18}/></button>
+                  </div>
+                </form>
               </section>
-              <ValidationPanel visit={visit} isStudent={isStudent} needsApproval={needsApproval} onApprove={approve}/>
+              <ValidationPanel visit={visit}/>
             </div>
-            {isStudent && feasibility && <p role="status" className="mt-4 break-words text-sm font-semibold text-upjv">Fiche de faisabilité déposée{feasibility.file ? ` : ${feasibility.file.name}` : '.'}</p>}
+            {feasibility && <p role="status" className="mt-4 break-words text-sm font-semibold text-upjv">Fiche de faisabilité déposée{feasibility.file ? ` : ${feasibility.file.name}` : '.'}</p>}
           </>}
 
           {section === 'Synthèses' && <section className={`${panelClass} p-5 sm:p-6`}>
             <h2 className="text-2xl font-bold text-upjv">Synthèses</h2>
-            <div className="mt-5 grid gap-4"><VisitStatus complete={complete}/><VisitDetails visit={visit}/></div>
+            {visit ? <div className="mt-5 grid gap-4"><VisitStatus/><VisitDetails visit={visit}/></div> : <p className="mt-3 text-sm">Aucune date de visite n’a été proposée.</p>}
             <h3 className="mt-6 text-base font-bold text-upjv">Fiche de faisabilité</h3>
             {feasibility ? <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
               {[
@@ -465,10 +424,10 @@ function FollowWorkspace({ profile }: { profile: FollowProfile }) {
 
           {section === 'Communication' && <section className={`${panelClass} p-5 sm:p-6`}>
             <h2 className="text-2xl font-bold text-upjv">Communication</h2>
-            <p className="mt-2 text-sm">Retrouvez l’historique des propositions, des validations et des dépôts.</p>
-            <ul className="mt-4 divide-y divide-soft border-y border-soft">
+            <p className="mt-2 text-sm">Retrouvez l’historique des propositions et des dépôts.</p>
+            {activity.length ? <ul className="mt-4 divide-y divide-soft border-y border-soft">
               {activity.map((entry, index) => <li key={`${activity.length - index}-${entry}`} className="flex items-center gap-3 py-3 text-sm"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name="message" size={16}/></span>{entry}</li>)}
-            </ul>
+            </ul> : <p className="mt-4 rounded-lg bg-page p-3 text-sm">Aucune activité pour le moment.</p>}
           </section>}
         </div>
         <p className="mt-6 text-sm">Données de démonstration · Modifications conservées dans cet espace jusqu’à la déconnexion.</p>
@@ -477,36 +436,19 @@ function FollowWorkspace({ profile }: { profile: FollowProfile }) {
 
     <dialog ref={notifications} className={`${dialogClass} max-w-md`} aria-labelledby="titre-notifications">
       <h2 id="titre-notifications" className="text-xl font-bold text-upjv">Notifications</h2>
-      <p className="mt-3 text-sm leading-6">{needsApproval ? `La visite du ${fullDate(visit.date)} attend votre validation.` : 'Aucune action de validation n’est requise pour le moment.'}</p>
+      <p className="mt-3 text-sm leading-6">Vous n’avez pas de nouvelle notification.</p>
       <form method="dialog" className="mt-5 flex flex-wrap justify-end gap-2">
         <button className={secondary}>Fermer</button>
-        {needsApproval && <button className={primary} onClick={() => setSection('Visites')}>Voir la visite</button>}
       </form>
     </dialog>
 
-    {!isStudent && <dialog ref={alternate} className={`${dialogClass} max-w-md`} aria-labelledby="titre-autre-date" onClose={() => {
-      const form = alternate.current?.querySelector('form')
-      form?.reset()
-      form?.querySelector('input')?.setCustomValidity('')
-    }}>
-      <h2 id="titre-autre-date" className="text-xl font-bold text-upjv">Proposer une autre date</h2>
-      <p className="mt-3 text-sm leading-6">Les deux autres participants devront valider la nouvelle date.</p>
-      <form key={visit.date} onSubmit={proposeAlternate} className="mt-4 grid gap-5">
-        <Field title="Date de visite"><input className={controlClass} type="date" name="date" min={localDate()} required onChange={(event) => event.target.setCustomValidity(event.target.value === visit.date ? 'Choisissez une date différente de la proposition actuelle.' : '')}/></Field>
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" onClick={() => alternate.current?.close()} className={secondary}>Annuler</button>
-          <button type="submit" className={primary}>Proposer cette date</button>
-        </div>
-      </form>
-    </dialog>}
-
-    {isStudent && <dialog ref={submission} className={`${dialogClass} max-w-2xl`} aria-labelledby="titre-faisabilite" onClose={() => submission.current?.querySelector('form')?.reset()}>
+    <dialog ref={submission} className={`${dialogClass} max-w-2xl`} aria-labelledby="titre-faisabilite" onClose={() => submission.current?.querySelector('form')?.reset()}>
       <h2 id="titre-faisabilite" className="text-xl font-bold text-upjv">Déposer la fiche de faisabilité</h2>
       <p className="mt-3 text-sm leading-6">Renseignez les informations sur la mission et joignez votre fiche.</p>
       <form onSubmit={submitFeasibility} className="mt-4 grid gap-4">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field title="Entreprise"><input className={controlClass} name="entreprise" defaultValue={feasibility?.company ?? visit.company} required /></Field>
-          <Field title="Adresse"><input className={controlClass} name="adresse" defaultValue={feasibility?.address ?? visit.address} required /></Field>
+          <Field title="Entreprise"><input className={controlClass} name="entreprise" defaultValue={feasibility?.company ?? draft.company} required /></Field>
+          <Field title="Adresse"><input className={controlClass} name="adresse" defaultValue={feasibility?.address ?? draft.address} required /></Field>
         </div>
         <Field title="Mission"><textarea className={controlClass} name="mission" rows={3} defaultValue={feasibility?.mission} required /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -525,30 +467,34 @@ function FollowWorkspace({ profile }: { profile: FollowProfile }) {
           <button type="submit" className={primary}>Déposer</button>
         </div>
       </form>
-    </dialog>}
+    </dialog>
   </div>
 }
 
 export default function App() {
-  const [profile, setProfile] = useState(currentProfile)
+  const [profile, setProfile] = useState<ActiveProfile | null>(null)
   const main = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    const sync = () => {
-      const next = currentProfile()
-      setProfile(next)
-      if (!next) main.current?.focus()
+    const exit = () => {
+      setProfile(null)
+      requestAnimationFrame(() => main.current?.focus())
     }
-    window.addEventListener('hashchange', sync)
-    return () => window.removeEventListener('hashchange', sync)
+    window.addEventListener('hashchange', exit)
+    return () => window.removeEventListener('hashchange', exit)
   }, [])
 
-  if (profile?.frame === 2) return <FollowWorkspace profile={profile}/>
+  function selectProfile(next: ActiveProfile) {
+    window.history.replaceState(null, '', profileLink(next))
+    setProfile(next)
+  }
+
+  if (profile?.frame === 2) return <FollowWorkspace/>
 
   return <main ref={main} tabIndex={-1} className="relative isolate grid min-h-dvh place-items-center bg-page px-4 py-6 text-ink sm:px-8">
     <Background/>
     <div className="relative flex w-full flex-col items-center gap-4">
-      {profile ? <Workspace profile={profile}/> : <Login/>}
+      {profile ? <Workspace profile={profile}/> : <Login onSelect={selectProfile}/>}
       <p className="flex items-center justify-center gap-2 text-center text-sm leading-6"><Icon name="shield" size={16}/>Prototype de démonstration · Aucune donnée enregistrée</p>
     </div>
   </main>
