@@ -33,7 +33,7 @@ function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 
 const profiles = [
   { key: 'etudiant', name: 'Étudiant', icon: 'graduation', frame: 2 },
-  { key: 'tuteur-universitaire', name: 'Tuteur universitaire', icon: 'book', frame: null },
+  { key: 'tuteur-universitaire', name: 'Tuteur universitaire', icon: 'book', frame: 5 },
   { key: 'tuteur-entreprise', name: 'Tuteur entreprise', icon: 'briefcase', frame: null },
   { key: 'responsable-stages', name: 'Responsable des stages et de l’alternance', icon: 'clipboard', frame: 3 },
   { key: 'responsable-annee', name: 'Responsable d’année', icon: 'calendar', frame: 3 },
@@ -187,7 +187,7 @@ const badges = {
   'urgent': { text: 'Urgent', color: 'bg-[#FCE8E8] text-[#9C232A]' },
 }
 
-function Workspace({ profile }: { profile: Exclude<ActiveProfile, { frame: 2 }> }) {
+function Workspace({ profile }: { profile: Extract<ActiveProfile, { frame: 3 | 4 }> }) {
   const content = workspaces[profile.frame]
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [profile])
@@ -217,10 +217,12 @@ function Workspace({ profile }: { profile: Exclude<ActiveProfile, { frame: 2 }> 
 const [student, universityTutor, companyTutor] = profiles
 const participants = [
   { ...student, person: 'Léa Martin', initials: 'LM', shortRole: 'Étudiant' },
-  { ...universityTutor, person: 'Sophie Laurent', initials: 'SL', shortRole: 'Tuteur univ.' },
+  { ...universityTutor, person: 'Mme Lapujade', initials: 'ML', shortRole: 'Tuteur univ.' },
   { ...companyTutor, person: 'Nicolas Petit', initials: 'NP', shortRole: 'Tuteur entreprise' },
 ] as const
 type Visit = { company: string; address: string; date: string; modality: string }
+type ParticipantKey = (typeof participants)[number]['key']
+type VisitProposal = Visit & { proposer: ParticipantKey; approvals: ParticipantKey[] }
 type Feasibility = { company: string; address: string; mission: string; tutor: string; contract: string; start: string; end: string; file: File | null }
 
 const sections = [
@@ -228,9 +230,12 @@ const sections = [
   { name: 'Synthèses', icon: 'clipboard' },
   { name: 'Communication', icon: 'message' },
 ] as const
+type FollowSection = (typeof sections)[number]['name']
 const secondary = 'inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg border border-upjv px-4 text-sm font-semibold text-upjv hover:bg-soft'
 const panelClass = 'rounded-lg border border-soft bg-white'
 const controlClass = 'min-h-12 w-full min-w-0 rounded-lg border border-upjv/30 bg-white px-3 py-2 text-sm text-ink hover:border-upjv'
+const dialogClass = 'm-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] overflow-y-auto rounded-lg border border-soft bg-white p-6 text-ink backdrop:bg-upjv/50'
+const visitGrid = 'mt-5 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.58fr)]'
 const localDate = (offset = 0) => {
   const date = new Date()
   date.setDate(date.getDate() + offset)
@@ -277,21 +282,23 @@ function VisitDetails({ visit }: { visit: Visit }) {
   </dl>
 }
 
-function ValidationPanel({ visit }: { visit: Visit | null }) {
+function ValidationPanel({ visit, onApprove }: { visit: VisitProposal | null; onApprove?: () => void }) {
+  const approvals = visit?.approvals ?? []
   return <aside className={`${panelClass} p-5 sm:p-6`} aria-label="Suivi de la validation">
     <PanelHeading icon="shield" title="Suivi de la validation" description="Accord des trois participants"/>
     <div className="mt-5 grid gap-3">
       <div role="status" aria-atomic="true">
         {visit ? <><VisitStatus/><p className="mt-3 flex items-center gap-2 text-sm font-semibold text-upjv"><Icon name="calendar" size={16}/>{fullDate(visit.date)} · {visit.modality}</p></> : <p className="rounded-lg bg-page px-3 py-3 text-sm">Aucune date proposée pour le moment.</p>}
       </div>
+      {onApprove && <button type="button" className={secondary} onClick={onApprove}><Icon name="check" size={17}/>Valider la nouvelle date</button>}
       <div className="flex items-center gap-3">
-        <progress aria-label="Validations obtenues" max={3} value={visit ? 1 : 0} className="h-2 w-full overflow-hidden rounded-lg bg-soft [&::-moz-progress-bar]:bg-upjv [&::-webkit-progress-bar]:bg-soft [&::-webkit-progress-value]:bg-upjv"/>
-        <span className="shrink-0 text-sm font-semibold text-upjv">{visit ? 1 : 0} sur 3</span>
+        <progress aria-label="Validations obtenues" max={3} value={approvals.length} className="h-2 w-full overflow-hidden rounded-lg bg-soft [&::-moz-progress-bar]:bg-upjv [&::-webkit-progress-bar]:bg-soft [&::-webkit-progress-value]:bg-upjv"/>
+        <span className="shrink-0 text-sm font-semibold text-upjv" aria-live="polite">{approvals.length} sur 3</span>
       </div>
     </div>
     <ul className="mt-4 divide-y divide-soft border-t border-soft">
       {participants.map(({ key, person, initials, shortRole, name }) => {
-        const approved = key === student.key
+        const approved = approvals.includes(key)
         return <li key={key} className="flex items-center gap-3 py-3">
           <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">{initials}</span>
           <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-upjv">{person}</p><p className="text-sm" aria-label={name}>{shortRole}</p></div>
@@ -364,11 +371,11 @@ function NotificationMenu({ entries, unread, onRead }: { entries: ActionEntry[];
     }
   }, [open])
   return <>
-    <button ref={trigger} type="button" className="relative grid size-11 cursor-pointer place-items-center rounded-lg border border-white/40 hover:bg-white/15" onClick={() => setOpen(!open)} aria-controls="notifications-etudiant" aria-expanded={open} aria-label={`Notifications : ${unread} non lues`}>
+    <button ref={trigger} type="button" className="relative grid size-11 cursor-pointer place-items-center rounded-lg border border-white/40 hover:bg-white/15" onClick={() => setOpen(!open)} aria-controls="notifications-suivi" aria-expanded={open} aria-label={`Notifications : ${unread} non lues`}>
       <Icon name="bell" size={21}/>
       <span aria-hidden="true" className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-lg border border-white bg-[#AD2531] px-1 text-xs font-bold leading-[18px] text-white">{unread > 99 ? '99+' : unread}</span>
     </button>
-    <div ref={dropdown} hidden={!open} id="notifications-etudiant" aria-labelledby="titre-notifications" className="absolute top-full right-4 z-20 mt-2 max-h-[min(65dvh,480px)] w-[calc(100%-32px)] max-w-sm overflow-auto rounded-lg border border-soft bg-white p-4 text-ink shadow-[0_12px_32px_-12px_#002E5A55] sm:right-8">
+    <div ref={dropdown} hidden={!open} id="notifications-suivi" aria-labelledby="titre-notifications" className="absolute top-full right-4 z-20 mt-2 max-h-[min(65dvh,480px)] w-[calc(100%-32px)] max-w-sm overflow-auto rounded-lg border border-soft bg-white p-4 text-ink shadow-[0_12px_32px_-12px_#002E5A55] sm:right-8">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
         <h2 id="titre-notifications" className="text-base font-bold text-upjv">Notifications</h2>
         <button ref={readButton} type="button" onClick={onRead} className="min-h-11 cursor-pointer rounded-lg text-sm font-semibold text-upjv underline underline-offset-4">Tout marquer comme lu</button>
@@ -408,6 +415,18 @@ function renderSummaryContent(content: string) {
     return createElement(allowed.has(tag) ? tag : 'span', { key: index }, ...(tag === 'br' ? [] : children))
   }
   return Array.from(new DOMParser().parseFromString(content, 'text/html').body.childNodes, render)
+}
+
+function SummaryAttachment({ file }: { file?: File | string }) {
+  if (!(file instanceof File)) return <span>{file ?? 'Aucun fichier'}</span>
+  return <button type="button" className="min-h-11 cursor-pointer break-words rounded-lg text-left text-sm text-upjv underline underline-offset-4" onClick={() => {
+    const url = URL.createObjectURL(file)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = file.name
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }}>{file.name}</button>
 }
 
 function Summaries({ records, onSubmit, dialogClass }: { records: Summary[]; onSubmit: (summary: Summary) => void; dialogClass: string }) {
@@ -450,15 +469,6 @@ function Summaries({ records, onSubmit, dialogClass }: { records: Summary[]; onS
     formDialog.current?.close()
   }
 
-  function download(file: File) {
-    const url = URL.createObjectURL(file)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = file.name
-    link.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  }
-
   return <section className={`${panelClass} p-5 sm:p-6`} aria-labelledby="titre-syntheses">
     <div className="flex flex-wrap items-center justify-between gap-4">
       <div><h2 id="titre-syntheses" className="text-2xl font-bold tracking-tight text-upjv">Synthèses</h2><p className="mt-1 text-sm leading-6">Déposez vos bilans hebdomadaires et consultez les retours de votre tuteur.</p></div>
@@ -477,9 +487,7 @@ function Summaries({ records, onSubmit, dialogClass }: { records: Summary[]; onS
           <tr>
             <th scope="row" className="min-w-0 px-3 sm:px-4"><button type="button" onClick={() => { setDetail(summary); detailDialog.current?.showModal() }} className="min-h-11 cursor-pointer break-words rounded-lg text-left font-semibold text-upjv hover:underline">{summary.title}</button></th>
             <td className="px-3 py-3 sm:px-4">Semaine {summary.week}</td>
-            <td className="max-w-56 break-words px-3 sm:px-4">{summary.file instanceof File
-              ? <button type="button" className="min-h-11 cursor-pointer rounded-lg text-left underline underline-offset-4" onClick={() => { if (summary.file instanceof File) download(summary.file) }}>{summary.file.name}</button>
-              : summary.file ?? 'Aucun fichier'}</td>
+            <td className="max-w-56 break-words px-3 sm:px-4"><SummaryAttachment file={summary.file}/></td>
             <td className="px-3 py-3 sm:px-4"><StatusBadge state={summary.state}>{summaryStates[summary.state]}</StatusBadge></td>
           </tr>
           {summary.comment && <tr><td colSpan={4} className="bg-page px-3 py-3 sm:px-4">
@@ -535,24 +543,12 @@ function Summaries({ records, onSubmit, dialogClass }: { records: Summary[]; onS
   </section>
 }
 
-function FollowWorkspace() {
+function useFollowData() {
   const [sampleVisit] = useState(initialVisit)
-  const [visit, setVisit] = useState<Visit | null>(null)
-  const draft = visit ?? sampleVisit
-  const [section, setSection] = useState<(typeof sections)[number]['name']>('Visites')
+  const [visit, setVisit] = useState<VisitProposal | null>(null)
   const [feasibility, setFeasibility] = useState<Feasibility | null>(null)
   const [summaries, setSummaries] = useState(sampleSummaries)
   const [activity, setActivity] = useState(initialActions)
-  const [readIds, setReadIds] = useState<string[]>([])
-  const [fileName, setFileName] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const heading = useRef<HTMLHeadingElement>(null)
-  const submission = useRef<HTMLDialogElement>(null)
-  const dialogClass = 'm-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] overflow-y-auto rounded-lg border border-soft bg-white p-6 text-ink backdrop:bg-upjv/50'
-  const unread = activity.filter(({ id }) => !readIds.includes(id)).length
-  const sessionActivity = activity.filter(({ id }) => id.startsWith('action-'))
-
-  useEffect(() => { heading.current?.focus() }, [])
 
   function recordAction(text: string, state: ActionEntry['state'], replace?: string) {
     const entry = { id: `action-${crypto.randomUUID()}`, text, state, date: localDate() }
@@ -564,26 +560,37 @@ function FollowWorkspace() {
     recordAction(`Synthèse semaine ${summary.week} en attente de validation`, 'en-attente', `retard-${summary.week}`)
   }
 
-  function proposeFromForm(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const proposal = { company: readField(data, 'entreprise'), address: readField(data, 'adresse'), date: readField(data, 'date'), modality: readField(data, 'modalite') }
-    setVisit(proposal)
-    recordAction('Date de visite proposée – en attente de validation', 'en-attente', 'proposition-exemple')
+  function reviewSummary(summary: Summary, state: 'validé' | 'urgent', comment?: string) {
+    if (state === 'urgent' && !comment?.trim()) return
+    setSummaries((records) => records.map((record) => record.id === summary.id ? { ...record, state, comment } : record))
+    recordAction(state === 'validé' ? `Synthèse semaine ${summary.week} validée` : `Correction demandée – synthèse semaine ${summary.week}`, state, `semaine-${summary.week}`)
   }
 
-  function submitFeasibility(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const file = data.get('fichier')
-    setFeasibility({
-      company: readField(data, 'entreprise'), address: readField(data, 'adresse'), mission: readField(data, 'mission'),
-      tutor: readField(data, 'tuteur'), contract: readField(data, 'contrat'), start: readField(data, 'debut'),
-      end: readField(data, 'fin'), file: file instanceof File && file.name ? file : null,
-    })
-    recordAction('Fiche de faisabilité déposée', 'validé')
-    submission.current?.close()
+  function proposeVisit(next: Visit, proposer: ParticipantKey) {
+    setVisit({ ...next, proposer, approvals: [proposer] })
+    recordAction(proposer === student.key ? 'Date de visite proposée – en attente de validation' : `Nouvelle date de visite proposée par Mme Lapujade – ${fullDate(next.date)}`, 'en-attente', 'proposition-exemple')
   }
+
+  function approveVisit(proposal: VisitProposal, actor: ParticipantKey) {
+    if (proposal.approvals.includes(actor)) return
+    setVisit({ ...proposal, approvals: [...proposal.approvals, actor] })
+    const person = participants.find(({ key }) => key === actor)?.person
+    recordAction(`${person} a validé la visite du ${fullDate(proposal.date)}`, 'validé')
+  }
+
+  return { sampleVisit, visit, feasibility, setFeasibility, summaries, activity, recordAction, submitSummary, reviewSummary, proposeVisit, approveVisit }
+}
+
+type FollowData = ReturnType<typeof useFollowData>
+
+function FollowShell({ person, role, initials, section, onSection, activity, intro, action, children }: {
+  person: string; role: string; initials: string; section: FollowSection; onSection: (section: FollowSection) => void
+  activity: ActionEntry[]; intro: string; action?: ReactNode; children: ReactNode
+}) {
+  const [readIds, setReadIds] = useState<string[]>([])
+  const heading = useRef<HTMLHeadingElement>(null)
+  const unread = activity.filter(({ id }) => !readIds.includes(id)).length
+  useEffect(() => { heading.current?.focus() }, [])
 
   return <div className="min-h-dvh bg-page text-ink">
     <header className="relative flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-upjv px-4 py-3 text-white sm:px-8">
@@ -598,8 +605,8 @@ function FollowWorkspace() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <NotificationMenu entries={activity} unread={unread} onRead={() => setReadIds(activity.map(({ id }) => id))}/>
         <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">LM</span>
-          <p className="text-sm leading-5 font-semibold">Léa Martin <span className="font-normal text-soft">– Étudiant</span></p>
+          <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">{initials}</span>
+          <p className="text-sm leading-5 font-semibold">{person} <span className="font-normal text-soft">– {role}</span></p>
         </div>
         <a href="#connexion" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm font-semibold hover:bg-white/15"><Icon name="exit" size={17}/>Se déconnecter</a>
       </div>
@@ -609,7 +616,7 @@ function FollowWorkspace() {
       <aside className="flex flex-col bg-upjv px-4 pt-3 pb-4 text-white lg:border-t lg:border-white/20 lg:pt-8">
         <p className="mb-3 hidden px-3 text-sm font-semibold text-soft lg:block">Navigation</p>
         <nav aria-label="Navigation de suivi" className="flex flex-wrap gap-2 lg:flex-col">
-          {sections.map(({ name, icon }) => <button key={name} type="button" aria-current={section === name ? 'page' : undefined} onClick={() => setSection(name)}
+          {sections.map(({ name, icon }) => <button key={name} type="button" aria-current={section === name ? 'page' : undefined} onClick={() => onSection(name)}
             className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold ${section === name ? 'bg-soft text-upjv focus-visible:outline-white' : 'text-white hover:bg-white/15'}`}>
             <Icon name={icon}/>{name}{section === name && <span className="ml-auto hidden lg:block"><Icon name="chevron" size={16}/></span>}
           </button>)}
@@ -621,21 +628,69 @@ function FollowWorkspace() {
         <div className="flex items-center gap-2 text-sm text-ink"><Icon name="graduation" size={17}/>Master MIAGE <Icon name="chevron" size={14}/><span className="font-semibold text-upjv">{section}</span></div>
         <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 ref={heading} tabIndex={-1} className="text-[32px] leading-tight font-bold tracking-[-0.035em] text-upjv sm:text-[36px]">Étudiant – Espace de suivi</h1>
-            <p className="mt-2 text-sm leading-6 sm:text-base">Coordonnez le suivi des stages et de l’alternance.</p>
+            <h1 ref={heading} tabIndex={-1} className="text-[32px] leading-tight font-bold tracking-[-0.035em] text-upjv sm:text-[36px]">{role} – Espace de suivi</h1>
+            <p className="mt-2 text-sm leading-6 sm:text-base">{intro}</p>
           </div>
-          <button type="button" onClick={() => {
-            setFileName('')
-            setStartDate(feasibility?.start ?? '')
-            submission.current?.showModal()
-          }} className={secondary}><Icon name="upload" size={18}/>Déposer la fiche de faisabilité</button>
+          {action}
         </div>
+        <div className="mt-8 border-t border-soft pt-6">{children}</div>
+        <ActionHistory entries={activity}/>
+        <p className="mt-6 text-sm">Données de démonstration · Modifications conservées dans cet onglet jusqu’à son actualisation.</p>
+      </main>
+    </div>
+  </div>
+}
 
-        <div className="mt-8 border-t border-soft pt-6">
+function FollowCommunication({ activity }: { activity: ActionEntry[] }) {
+  const sessionActivity = activity.filter(({ id }) => id.startsWith('action-'))
+  return <section className={`${panelClass} p-5 sm:p-6`}>
+    <h2 className="text-2xl font-bold text-upjv">Communication</h2>
+    <p className="mt-2 text-sm">Retrouvez les propositions, les dépôts et les retours sur le suivi.</p>
+    {sessionActivity.length ? <ul className="mt-4 divide-y divide-soft border-y border-soft">
+      {sessionActivity.map(({ id, text }) => <li key={id} className="flex items-center gap-3 py-3 text-sm"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name="message" size={16}/></span>{text}</li>)}
+    </ul> : <p className="mt-4 rounded-lg bg-page p-3 text-sm">Aucune activité pour le moment.</p>}
+  </section>
+}
+
+function FollowWorkspace({ data }: { data: FollowData }) {
+  const { visit, sampleVisit, feasibility, summaries, activity, proposeVisit, approveVisit, submitSummary, setFeasibility, recordAction } = data
+  const draft = visit ?? sampleVisit
+  const [section, setSection] = useState<FollowSection>('Visites')
+  const [fileName, setFileName] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const submission = useRef<HTMLDialogElement>(null)
+
+  function proposeFromForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    proposeVisit({ company: readField(form, 'entreprise'), address: readField(form, 'adresse'), date: readField(form, 'date'), modality: readField(form, 'modalite') }, student.key)
+  }
+
+  function submitFeasibility(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const file = form.get('fichier')
+    setFeasibility({
+      company: readField(form, 'entreprise'), address: readField(form, 'adresse'), mission: readField(form, 'mission'),
+      tutor: readField(form, 'tuteur'), contract: readField(form, 'contrat'), start: readField(form, 'debut'),
+      end: readField(form, 'fin'), file: file instanceof File && file.name ? file : null,
+    })
+    recordAction('Fiche de faisabilité déposée', 'validé')
+    submission.current?.close()
+  }
+
+  return <>
+    <FollowShell person="Léa Martin" role="Étudiant" initials="LM" section={section} onSection={setSection} activity={activity}
+      intro="Coordonnez le suivi des stages et de l’alternance."
+      action={<button type="button" onClick={() => {
+        setFileName('')
+        setStartDate(feasibility?.start ?? '')
+        submission.current?.showModal()
+      }} className={secondary}><Icon name="upload" size={18}/>Déposer la fiche de faisabilité</button>}>
           {section === 'Visites' && <>
             <h2 className="text-2xl font-bold tracking-tight text-upjv">Gérer la visite</h2>
             <p className="mt-1 text-sm leading-6">Planifiez la visite et suivez la validation de chaque participant.</p>
-            <div className="mt-5 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(320px,0.58fr)]">
+            <div className={visitGrid}>
               <section className={`${panelClass} p-5 sm:p-6`}>
                 <PanelHeading icon="calendar" title="Proposer une date de visite" description="Renseignez le lieu, la date et la modalité de la visite."/>
                 <form className="mt-5 grid gap-4" onSubmit={proposeFromForm}>
@@ -650,7 +705,7 @@ function FollowWorkspace() {
                   </div>
                 </form>
               </section>
-              <ValidationPanel visit={visit}/>
+              <ValidationPanel visit={visit} onApprove={visit && !visit.approvals.includes(student.key) ? () => approveVisit(visit, student.key) : undefined}/>
             </div>
             {feasibility && <p role="status" className="mt-4 break-words text-sm font-semibold text-upjv">Fiche de faisabilité déposée{feasibility.file ? ` : ${feasibility.file.name}` : '.'}</p>}
           </>}
@@ -673,18 +728,8 @@ function FollowWorkspace() {
             </details>
           </>}
 
-          {section === 'Communication' && <section className={`${panelClass} p-5 sm:p-6`}>
-            <h2 className="text-2xl font-bold text-upjv">Communication</h2>
-            <p className="mt-2 text-sm">Retrouvez l’historique des propositions et des dépôts.</p>
-            {sessionActivity.length ? <ul className="mt-4 divide-y divide-soft border-y border-soft">
-              {sessionActivity.map(({ id, text }) => <li key={id} className="flex items-center gap-3 py-3 text-sm"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name="message" size={16}/></span>{text}</li>)}
-            </ul> : <p className="mt-4 rounded-lg bg-page p-3 text-sm">Aucune activité pour le moment.</p>}
-          </section>}
-        </div>
-        <ActionHistory entries={activity}/>
-        <p className="mt-6 text-sm">Données de démonstration · Modifications conservées dans cet espace jusqu’à la déconnexion.</p>
-      </main>
-    </div>
+          {section === 'Communication' && <FollowCommunication activity={activity}/>}
+    </FollowShell>
 
     <dialog ref={submission} className={`${dialogClass} max-w-2xl`} aria-labelledby="titre-faisabilite" onClose={() => submission.current?.querySelector('form')?.reset()}>
       <h2 id="titre-faisabilite" className="text-xl font-bold text-upjv">Déposer la fiche de faisabilité</h2>
@@ -712,11 +757,147 @@ function FollowWorkspace() {
         </div>
       </form>
     </dialog>
-  </div>
+  </>
+}
+
+function UniversityVisit({ data }: { data: FollowData }) {
+  const { sampleVisit, visit, approveVisit, proposeVisit } = data
+  const proposal: VisitProposal = visit ?? { ...sampleVisit, proposer: student.key, approvals: [student.key] }
+  const hasApproved = proposal.approvals.includes(universityTutor.key)
+  const dateDialog = useRef<HTMLDialogElement>(null)
+  const [date, setDate] = useState('')
+  const [dateError, setDateError] = useState(false)
+
+  function submitDate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (date === proposal.date) {
+      setDateError(true)
+      return
+    }
+    proposeVisit({ company: proposal.company, address: proposal.address, modality: proposal.modality, date }, universityTutor.key)
+    dateDialog.current?.close()
+  }
+
+  return <>
+    <h2 className="text-2xl font-bold tracking-tight text-upjv">Gérer la visite</h2>
+    <p className="mt-1 text-sm leading-6">Consultez la proposition et suivez l’accord des trois participants.</p>
+    <div className={visitGrid}>
+      <section className={`${panelClass} p-5 sm:p-6`}>
+        <PanelHeading icon="calendar" title="Proposition de visite" description={`Date proposée par ${proposal.proposer === student.key ? 'Léa Martin' : 'Mme Lapujade'}.`}/>
+        <div className="mt-5"><VisitDetails visit={proposal}/></div>
+        <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-soft pt-4">
+          {hasApproved
+            ? <div role="status" className={`flex min-h-12 items-center gap-2 rounded-lg px-3 text-sm font-semibold ${badges.validé.color}`}><Icon name="check" size={18}/>{proposal.proposer === universityTutor.key ? 'Vous avez proposé cette date' : 'Vous avez validé cette date'}</div>
+            : <button type="button" className={primary} onClick={() => approveVisit(proposal, universityTutor.key)}><Icon name="check" size={18}/>Valider</button>}
+          <button type="button" className={secondary} onClick={() => { setDate(''); setDateError(false); dateDialog.current?.showModal() }}><Icon name="calendar" size={18}/>Proposer une autre date</button>
+        </div>
+      </section>
+      <ValidationPanel visit={proposal}/>
+    </div>
+    <dialog ref={dateDialog} className={`${dialogClass} max-w-md`} aria-labelledby="titre-alternative">
+      <h2 id="titre-alternative" className="text-xl font-bold text-upjv">Proposer une autre date</h2>
+      <p className="mt-2 text-sm leading-6">L’étudiante et le tuteur entreprise devront valider la nouvelle date.</p>
+      <form onSubmit={submitDate} className="mt-5 grid gap-4">
+        <Field title="Nouvelle date de visite"><input type="date" value={date} onChange={(event) => { setDate(event.target.value); setDateError(false) }} min={localDate()} required className={controlClass} aria-invalid={dateError} aria-describedby={dateError ? 'erreur-alternative' : undefined}/></Field>
+        {dateError && <p id="erreur-alternative" role="alert" className="text-sm font-semibold">Choisissez une date différente de la proposition actuelle.</p>}
+        <div className="flex flex-wrap justify-end gap-2 border-t border-soft pt-4">
+          <button type="button" className={secondary} onClick={() => dateDialog.current?.close()}>Annuler</button>
+          <button type="submit" className={primary}>Proposer cette date</button>
+        </div>
+      </form>
+    </dialog>
+  </>
+}
+
+function UniversitySummaries({ data }: { data: FollowData }) {
+  const [target, setTarget] = useState<Summary | null>(null)
+  const [comment, setComment] = useState('')
+  const [interacted, setInteracted] = useState(false)
+  const [feedback, setFeedback] = useState('')
+  const correction = useRef<HTMLDialogElement>(null)
+  const commentInput = useRef<HTMLTextAreaElement>(null)
+  const valid = Boolean(comment.trim())
+  const showError = interacted && !valid
+
+  function openCorrection(summary: Summary) {
+    setTarget(summary)
+    setComment(summary.comment ?? '')
+    setInteracted(false)
+    correction.current?.showModal()
+  }
+
+  function submitCorrection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!target || !valid) {
+      setInteracted(true)
+      commentInput.current?.focus()
+      return
+    }
+    data.reviewSummary(target, 'urgent', comment.trim())
+    setFeedback(`Correction de la synthèse de la semaine ${target.week} transmise à Léa Martin dans la démonstration.`)
+    correction.current?.close()
+  }
+
+  return <section aria-labelledby="titre-syntheses-tuteur">
+    <h2 id="titre-syntheses-tuteur" className="text-2xl font-bold tracking-tight text-upjv">Synthèses</h2>
+    <p className="mt-1 text-sm leading-6">Consultez les bilans de l’étudiante et transmettez vos retours.</p>
+    <div role="status" className={feedback ? 'mt-4 rounded-lg bg-soft px-4 py-3 text-sm font-semibold text-upjv' : 'sr-only'}>{feedback}</div>
+    <ul className="mt-5 grid gap-3">
+      {data.summaries.map((summary) => <li key={summary.id} className={`${panelClass} p-4 sm:p-5`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-[1_1_300px] items-start gap-3">
+            <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">LM</span>
+            <div className="min-w-0">
+              <p className="text-sm">Léa Martin · Semaine {summary.week}</p>
+              <h3 className="mt-1 break-words text-base font-bold text-upjv">{summary.title}</h3>
+              <p className="mt-1 flex min-w-0 items-center gap-2 break-all text-sm"><Icon name="clip" size={16}/><SummaryAttachment file={summary.file}/></p>
+            </div>
+          </div>
+          <StatusBadge state={summary.state}>{summaryStates[summary.state]}</StatusBadge>
+        </div>
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3 border-t border-soft pt-3">
+          <details className="min-w-0 flex-[1_1_220px]">
+            <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold text-upjv">Lire la synthèse</summary>
+            <div className={`${richTextClass} rounded-lg bg-page p-3`}>{renderSummaryContent(summary.content)}</div>
+          </details>
+          {summary.state !== 'validé' && <div className="flex flex-wrap gap-2">
+            {summary.state === 'en-attente' && <button type="button" className={primary} onClick={() => { data.reviewSummary(summary, 'validé'); setFeedback(`Synthèse de la semaine ${summary.week} validée.`) }}><Icon name="check" size={17}/>Valider</button>}
+            <button type="button" className={secondary} onClick={() => openCorrection(summary)}>Corriger</button>
+          </div>}
+        </div>
+        {summary.comment && <p className="mt-3 break-words rounded-lg bg-page px-3 py-2 text-sm"><strong className="text-upjv">Commentaire du tuteur :</strong> {summary.comment}</p>}
+      </li>)}
+    </ul>
+    <dialog ref={correction} className={`${dialogClass} max-w-xl`} aria-labelledby="titre-correction">
+      <h2 id="titre-correction" className="text-xl font-bold text-upjv">Corriger la synthèse</h2>
+      {target && <p className="mt-2 break-words text-sm">{target.title} · Semaine {target.week}</p>}
+      <form onSubmit={submitCorrection} noValidate className="mt-5 grid gap-4">
+        <div>
+          <Field title="Précisez ce qui doit être corrigé"><textarea ref={commentInput} rows={5} value={comment} onBlur={() => setInteracted(true)} onChange={(event) => { setComment(event.target.value); setInteracted(true) }} required className={controlClass} aria-invalid={showError} aria-describedby="commentaire-obligatoire"/></Field>
+          <p id="commentaire-obligatoire" role={showError ? 'alert' : undefined} className={`mt-2 text-sm ${showError ? 'font-bold' : ''}`}>Le commentaire est obligatoire</p>
+        </div>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-soft pt-4">
+          <button type="button" className={secondary} onClick={() => correction.current?.close()}>Annuler</button>
+          <button type="submit" disabled={!valid} className={`${primary} disabled:cursor-not-allowed disabled:bg-soft disabled:text-upjv disabled:no-underline`}>Envoyer la correction</button>
+        </div>
+      </form>
+    </dialog>
+  </section>
+}
+
+function UniversityWorkspace({ data }: { data: FollowData }) {
+  const [section, setSection] = useState<FollowSection>('Visites')
+  return <FollowShell person="Mme Lapujade" role="Tuteur universitaire" initials="ML" section={section} onSection={setSection} activity={data.activity}
+    intro="Suivez les visites et évaluez les synthèses de votre étudiante.">
+    {section === 'Visites' && <UniversityVisit data={data}/>}
+    {section === 'Synthèses' && <UniversitySummaries data={data}/>}
+    {section === 'Communication' && <FollowCommunication activity={data.activity}/>}
+  </FollowShell>
 }
 
 export default function App() {
   const [profile, setProfile] = useState<ActiveProfile | null>(null)
+  const followData = useFollowData()
   const main = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -733,7 +914,8 @@ export default function App() {
     setProfile(next)
   }
 
-  if (profile?.frame === 2) return <FollowWorkspace/>
+  if (profile?.frame === 2) return <FollowWorkspace data={followData}/>
+  if (profile?.frame === 5) return <UniversityWorkspace data={followData}/>
 
   return <main ref={main} tabIndex={-1} className="relative isolate grid min-h-dvh place-items-center bg-page px-4 py-6 text-ink sm:px-8">
     <Background/>
