@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { createElement, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 const pictograms = {
   graduation: <><path d="m2 10 10-5 10 5-10 5-10-5Zm4 2v5c3 3 9 3 12 0v-5m4-2v6"/></>,
@@ -20,6 +20,9 @@ const pictograms = {
   clock: <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>,
   upload: <path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/>,
   pin: <><path d="M19 10c0 5-7 11-7 11s-7-6-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/></>,
+  alert: <><path d="M10.3 4.7 3 18a1.5 1.5 0 0 0 1.3 2.2h15.4A1.5 1.5 0 0 0 21 18L13.7 4.7a1.9 1.9 0 0 0-3.4 0Z"/><path d="M12 9v4m0 3h.01"/></>,
+  clip: <path d="m8 13 6.5-6.5a2.8 2.8 0 0 1 4 4l-8 8a4.2 4.2 0 0 1-6-6l8.5-8.5"/>,
+  list: <path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>,
 }
 
 type IconName = keyof typeof pictograms
@@ -299,28 +302,274 @@ function ValidationPanel({ visit }: { visit: Visit | null }) {
   </aside>
 }
 
+const actionStates = {
+  'validé': { label: 'Terminé', icon: 'check', border: 'border-l-[#185B36]' },
+  'en-attente': { label: 'En attente', icon: 'clock', border: 'border-l-[#A65D14]' },
+  'urgent': { label: 'Urgent', icon: 'alert', border: 'border-l-[#9C232A]' },
+} as const
+type ActionEntry = { id: string; text: string; date: string; state: keyof typeof actionStates }
+const initialActions = (): ActionEntry[] => [
+  { id: 'retard-13', text: 'Synthèse semaine 13 non déposée', date: localDate(), state: 'urgent' },
+  { id: 'compte-rendu', text: 'Compte rendu de visite à valider – échéance dans 2 jours', date: localDate(), state: 'urgent' },
+  { id: 'semaine-12', text: 'Synthèse semaine 12 en attente de validation', date: localDate(-1), state: 'en-attente' },
+  { id: 'proposition-exemple', text: 'Date de visite proposée – en attente de validation', date: localDate(-3), state: 'en-attente' },
+  { id: 'semaine-11', text: 'Synthèse semaine 11 validée', date: localDate(-6), state: 'validé' },
+]
+
+function StatusBadge({ state, children }: { state: keyof typeof badges; children: ReactNode }) {
+  return <span className={`inline-block rounded-lg px-2 py-1 text-xs leading-4 font-semibold ${badges[state].color}`}>{children}</span>
+}
+
+function ActionHistory({ entries }: { entries: ActionEntry[] }) {
+  return <section aria-labelledby="titre-historique" className={`${panelClass} mt-6 p-5 sm:p-6`}>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 id="titre-historique" className="text-xl font-bold text-upjv">Historique des actions</h2>
+        <p className="mt-1 text-sm">Dernières activités et échéances de votre suivi.</p>
+      </div>
+      <div aria-label="Légende des statuts" className="flex flex-wrap items-center gap-2">
+        {(Object.keys(actionStates) as ActionEntry['state'][]).map((state) => <StatusBadge key={state} state={state}>{actionStates[state].label}</StatusBadge>)}
+      </div>
+    </div>
+    <ul className="mt-5 grid gap-2">
+      {entries.map(({ id, text, date, state }) => <li key={id} className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-lg border border-l-4 border-soft bg-page px-3 py-2 ${actionStates[state].border} sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:gap-x-4`}>
+        <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-soft text-upjv"><Icon name={actionStates[state].icon} size={17}/></span>
+        <span className="text-sm font-semibold text-upjv">{text}</span>
+        <time dateTime={date} className="col-start-2 text-sm sm:col-auto">{fullDate(date)}</time>
+        <span className="col-start-2 sm:col-auto"><StatusBadge state={state}>{actionStates[state].label}</StatusBadge></span>
+      </li>)}
+    </ul>
+  </section>
+}
+
+function NotificationMenu({ entries, unread, onRead }: { entries: ActionEntry[]; unread: number; onRead: () => void }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const dropdown = useRef<HTMLDivElement>(null)
+  const readButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return
+    readButton.current?.focus()
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !trigger.current?.contains(event.target) && !dropdown.current?.contains(event.target)) setOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setOpen(false); trigger.current?.focus() }
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+  return <>
+    <button ref={trigger} type="button" className="relative grid size-11 cursor-pointer place-items-center rounded-lg border border-white/40 hover:bg-white/15" onClick={() => setOpen(!open)} aria-controls="notifications-etudiant" aria-expanded={open} aria-label={`Notifications : ${unread} non lues`}>
+      <Icon name="bell" size={21}/>
+      <span aria-hidden="true" className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-lg border border-white bg-[#AD2531] px-1 text-xs font-bold leading-[18px] text-white">{unread > 99 ? '99+' : unread}</span>
+    </button>
+    <div ref={dropdown} hidden={!open} id="notifications-etudiant" aria-labelledby="titre-notifications" className="absolute top-full right-4 z-20 mt-2 max-h-[min(65dvh,480px)] w-[calc(100%-32px)] max-w-sm overflow-auto rounded-lg border border-soft bg-white p-4 text-ink shadow-[0_12px_32px_-12px_#002E5A55] sm:right-8">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h2 id="titre-notifications" className="text-base font-bold text-upjv">Notifications</h2>
+        <button ref={readButton} type="button" onClick={onRead} className="min-h-11 cursor-pointer rounded-lg text-sm font-semibold text-upjv underline underline-offset-4">Tout marquer comme lu</button>
+      </div>
+      <ul className="divide-y divide-soft border-t border-soft">
+        {entries.slice(0, 5).map(({ id, text, date, state }) => <li key={id} className="flex items-start gap-3 py-3">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name={actionStates[state].icon} size={17}/></span>
+          <div><p className="text-sm font-semibold text-upjv">{text}</p><time dateTime={date} className="mt-1 block text-sm">{fullDate(date)}</time></div>
+        </li>)}
+      </ul>
+    </div>
+  </>
+}
+
+const summaryStates = { 'en-attente': 'En attente', 'validé': 'Validée', 'urgent': 'À corriger' } as const
+type Summary = { id: string; title: string; week: number; state: keyof typeof summaryStates; content: string; file?: File | string; comment?: string }
+const sampleSummaries: Summary[] = [
+  { id: 's12', title: 'Suivi des tests fonctionnels', week: 12, file: 'synthese-semaine-12.pdf', state: 'en-attente', content: 'J’ai vérifié les parcours utilisateurs et consigné les anomalies rencontrées.' },
+  { id: 's11', title: 'Atelier de cadrage et premiers écrans', week: 11, file: 'synthese-semaine-11.pdf', state: 'validé', content: 'Les besoins ont été discutés en atelier. Les premiers écrans sont prêts à être relus.' },
+  { id: 's10', title: 'Analyse des besoins métier', week: 10, file: 'synthese-semaine-10.pdf', state: 'urgent', content: 'J’ai recensé les demandes des équipes et commencé à les classer.', comment: 'Précisez les livrables attendus et indiquez les objectifs de la semaine suivante.' },
+]
+
+const editorActions = [
+  { command: 'bold', label: 'Gras', symbol: <strong>G</strong> },
+  { command: 'underline', label: 'Souligné', symbol: <span className="underline">S</span> },
+  { command: 'insertUnorderedList', label: 'Liste', symbol: <Icon name="list" size={17}/> },
+] as const
+const richTextClass = 'break-words text-sm leading-6 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6'
+
+function renderSummaryContent(content: string) {
+  const allowed = new Set(['b', 'strong', 'u', 'ul', 'ol', 'li', 'div', 'p', 'br', 'i', 'em'])
+  function render(node: Node, index: number): ReactNode {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent
+    if (!(node instanceof HTMLElement)) return null
+    const tag = node.tagName.toLowerCase()
+    const children = Array.from(node.childNodes, render)
+    return createElement(allowed.has(tag) ? tag : 'span', { key: index }, ...(tag === 'br' ? [] : children))
+  }
+  return Array.from(new DOMParser().parseFromString(content, 'text/html').body.childNodes, render)
+}
+
+function Summaries({ records, onSubmit, dialogClass }: { records: Summary[]; onSubmit: (summary: Summary) => void; dialogClass: string }) {
+  const formDialog = useRef<HTMLDialogElement>(null)
+  const detailDialog = useRef<HTMLDialogElement>(null)
+  const editor = useRef<HTMLDivElement>(null)
+  const selection = useRef<Range | null>(null)
+  const [detail, setDetail] = useState<Summary | null>(null)
+  const [fileName, setFileName] = useState('')
+  const [error, setError] = useState(false)
+  const [formatting, setFormatting] = useState<string[]>([])
+
+  function saveSelection() {
+    const current = window.getSelection()
+    if (!current?.rangeCount || !editor.current?.contains(current.getRangeAt(0).commonAncestorContainer)) return
+    selection.current = current.getRangeAt(0).cloneRange()
+    setFormatting(editorActions.filter(({ command }) => document.queryCommandState(command)).map(({ command }) => command))
+  }
+
+  function format(command: string) {
+    const current = window.getSelection()
+    editor.current?.focus()
+    if (current && selection.current && editor.current?.contains(selection.current.commonAncestorContainer)) {
+      current.removeAllRanges()
+      current.addRange(selection.current)
+    }
+    document.execCommand(command)
+    saveSelection()
+  }
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editor.current?.textContent?.trim()) { setError(true); editor.current?.focus(); return }
+    const data = new FormData(event.currentTarget)
+    const file = data.get('piece')
+    onSubmit({
+      id: crypto.randomUUID(), title: readField(data, 'titre'), week: Number(readField(data, 'semaine')), content: editor.current.innerHTML,
+      file: file instanceof File && file.name ? file : undefined, state: 'en-attente',
+    })
+    formDialog.current?.close()
+  }
+
+  function download(file: File) {
+    const url = URL.createObjectURL(file)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = file.name
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  return <section className={`${panelClass} p-5 sm:p-6`} aria-labelledby="titre-syntheses">
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div><h2 id="titre-syntheses" className="text-2xl font-bold tracking-tight text-upjv">Synthèses</h2><p className="mt-1 text-sm leading-6">Déposez vos bilans hebdomadaires et consultez les retours de votre tuteur.</p></div>
+      <button type="button" className={primary} onClick={() => {
+        formDialog.current?.querySelector('form')?.reset()
+        if (editor.current) editor.current.textContent = ''
+        selection.current = null
+        setFileName(''); setFormatting([]); setError(false)
+        formDialog.current?.showModal()
+      }}><Icon name="upload" size={18}/>Déposer la synthèse</button>
+    </div>
+    <div className="mt-5 overflow-x-auto rounded-lg border border-soft" tabIndex={0} role="region" aria-label="Tableau des synthèses">
+      <table className="w-full min-w-[520px] text-left text-sm">
+        <thead className="bg-soft text-upjv"><tr>{['Titre', 'Semaine', 'Fichier', 'Statut'].map((label) => <th key={label} scope="col" className="px-3 py-3 font-semibold sm:px-4">{label}</th>)}</tr></thead>
+        {records.map((summary) => <tbody key={summary.id} className="border-t border-soft">
+          <tr>
+            <th scope="row" className="min-w-0 px-3 sm:px-4"><button type="button" onClick={() => { setDetail(summary); detailDialog.current?.showModal() }} className="min-h-11 cursor-pointer break-words rounded-lg text-left font-semibold text-upjv hover:underline">{summary.title}</button></th>
+            <td className="px-3 py-3 sm:px-4">Semaine {summary.week}</td>
+            <td className="max-w-56 break-words px-3 sm:px-4">{summary.file instanceof File
+              ? <button type="button" className="min-h-11 cursor-pointer rounded-lg text-left underline underline-offset-4" onClick={() => { if (summary.file instanceof File) download(summary.file) }}>{summary.file.name}</button>
+              : summary.file ?? 'Aucun fichier'}</td>
+            <td className="px-3 py-3 sm:px-4"><StatusBadge state={summary.state}>{summaryStates[summary.state]}</StatusBadge></td>
+          </tr>
+          {summary.comment && <tr><td colSpan={4} className="bg-page px-3 py-3 sm:px-4">
+            <p className="flex items-start gap-2 text-sm"><span className="mt-0.5 text-upjv"><Icon name="message" size={17}/></span><span><strong className="text-upjv">Commentaire du tuteur :</strong> {summary.comment}</span></p>
+          </td></tr>}
+        </tbody>)}
+      </table>
+    </div>
+
+    <dialog ref={formDialog} className={`${dialogClass} max-w-2xl`} aria-labelledby="titre-depot-synthese">
+      <h2 id="titre-depot-synthese" className="text-xl font-bold text-upjv">Déposer la synthèse</h2>
+      <p className="mt-2 text-sm leading-6">Présentez les activités réalisées pendant la semaine choisie.</p>
+      <form onSubmit={save} className="mt-5 grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.55fr)]">
+          <Field title="Titre de la synthèse"><input className={controlClass} name="titre" maxLength={120} required /></Field>
+          <Field title="Semaine concernée"><select className={controlClass} name="semaine" defaultValue="13" required>{Array.from({ length: 53 }, (_, i) => <option key={i + 1} value={i + 1}>Semaine {i + 1}</option>)}</select></Field>
+        </div>
+        <div>
+          <p id="libelle-contenu-synthese" className="mb-2 text-sm font-semibold">Contenu de la synthèse</p>
+          <div className="rounded-lg border border-upjv/30">
+            <div role="group" aria-label="Mise en forme" className="flex flex-wrap gap-1 rounded-t-lg border-b border-soft bg-page p-1">
+              {editorActions.map(({ command, label, symbol }) => <button key={command} type="button" title={label} aria-label={label} aria-pressed={formatting.includes(command)} className={`grid size-11 cursor-pointer place-items-center rounded-lg text-sm text-upjv hover:bg-soft ${formatting.includes(command) ? 'bg-soft outline -outline-offset-1 outline-upjv' : ''}`} onMouseDown={(event) => event.preventDefault()} onClick={() => format(command)}>{symbol}</button>)}
+            </div>
+            <div ref={editor} contentEditable role="textbox" aria-multiline="true" aria-required="true" aria-invalid={error} aria-labelledby="libelle-contenu-synthese" aria-describedby={error ? 'erreur-contenu-synthese' : undefined}
+              className={`${richTextClass} min-h-32 rounded-b-lg p-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-upjv`}
+              onMouseUp={saveSelection} onKeyUp={saveSelection} onInput={() => { saveSelection(); setError(false) }}
+              onPaste={(event) => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain')) }}
+              onDrop={(event) => event.preventDefault()}/>
+          </div>
+          {error && <p id="erreur-contenu-synthese" role="alert" className="mt-2 text-sm font-semibold">Saisissez le contenu de la synthèse.</p>}
+        </div>
+        <div>
+          <input type="file" id="piece-synthese" name="piece" className="peer sr-only" onChange={(event) => setFileName(event.target.files?.[0]?.name ?? '')}/>
+          <label htmlFor="piece-synthese" className="flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border border-dashed border-upjv/40 bg-page px-3 py-2 text-sm font-semibold text-upjv hover:bg-soft peer-focus-visible:outline-2 peer-focus-visible:outline-upjv"><Icon name="clip" size={18}/>Joindre un fichier</label>
+          {fileName && <p className="mt-2 break-all text-sm" role="status">{fileName}</p>}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-soft pt-4">
+          <button type="button" className={secondary} onClick={() => formDialog.current?.close()}>Annuler</button>
+          <button type="submit" className={primary}>Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog ref={detailDialog} className={`${dialogClass} max-w-xl`} aria-labelledby="titre-detail-synthese">
+      {detail && <>
+        <h2 id="titre-detail-synthese" className="break-words text-xl font-bold text-upjv">{detail.title}</h2>
+        <p className="mt-2 flex flex-wrap items-center gap-3 text-sm">Semaine {detail.week}<StatusBadge state={detail.state}>{summaryStates[detail.state]}</StatusBadge></p>
+        <div className={`${richTextClass} mt-4 rounded-lg bg-page p-4`}>{renderSummaryContent(detail.content)}</div>
+        {detail.comment && <p className="mt-4 text-sm"><strong>Commentaire du tuteur :</strong> {detail.comment}</p>}
+      </>}
+      <form method="dialog" className="mt-5 flex justify-end"><button className={secondary}>Fermer</button></form>
+    </dialog>
+  </section>
+}
+
 function FollowWorkspace() {
   const [sampleVisit] = useState(initialVisit)
   const [visit, setVisit] = useState<Visit | null>(null)
   const draft = visit ?? sampleVisit
   const [section, setSection] = useState<(typeof sections)[number]['name']>('Visites')
   const [feasibility, setFeasibility] = useState<Feasibility | null>(null)
-  const [activity, setActivity] = useState<string[]>([])
+  const [summaries, setSummaries] = useState(sampleSummaries)
+  const [activity, setActivity] = useState(initialActions)
+  const [readIds, setReadIds] = useState<string[]>([])
   const [fileName, setFileName] = useState('')
   const [startDate, setStartDate] = useState('')
   const heading = useRef<HTMLHeadingElement>(null)
   const submission = useRef<HTMLDialogElement>(null)
-  const notifications = useRef<HTMLDialogElement>(null)
   const dialogClass = 'm-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] overflow-y-auto rounded-lg border border-soft bg-white p-6 text-ink backdrop:bg-upjv/50'
+  const unread = activity.filter(({ id }) => !readIds.includes(id)).length
+  const sessionActivity = activity.filter(({ id }) => id.startsWith('action-'))
 
   useEffect(() => { heading.current?.focus() }, [])
+
+  function recordAction(text: string, state: ActionEntry['state'], replace?: string) {
+    const entry = { id: `action-${crypto.randomUUID()}`, text, state, date: localDate() }
+    setActivity((entries) => [entry, ...entries.filter(({ id }) => id !== replace)])
+  }
+
+  function submitSummary(summary: Summary) {
+    setSummaries((records) => [summary, ...records])
+    recordAction(`Synthèse semaine ${summary.week} en attente de validation`, 'en-attente', `retard-${summary.week}`)
+  }
 
   function proposeFromForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const proposal = { company: readField(data, 'entreprise'), address: readField(data, 'adresse'), date: readField(data, 'date'), modality: readField(data, 'modalite') }
     setVisit(proposal)
-    setActivity((entries) => [`Léa Martin a proposé une visite le ${fullDate(proposal.date)}.`, ...entries])
+    recordAction('Date de visite proposée – en attente de validation', 'en-attente', 'proposition-exemple')
   }
 
   function submitFeasibility(event: FormEvent<HTMLFormElement>) {
@@ -332,12 +581,12 @@ function FollowWorkspace() {
       tutor: readField(data, 'tuteur'), contract: readField(data, 'contrat'), start: readField(data, 'debut'),
       end: readField(data, 'fin'), file: file instanceof File && file.name ? file : null,
     })
-    setActivity((entries) => ['Léa Martin a déposé la fiche de faisabilité.', ...entries])
+    recordAction('Fiche de faisabilité déposée', 'validé')
     submission.current?.close()
   }
 
   return <div className="min-h-dvh bg-page text-ink">
-    <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-upjv px-4 py-3 text-white sm:px-8">
+    <header className="relative flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-upjv px-4 py-3 text-white sm:px-8">
       <div className="flex min-w-0 items-center gap-4">
         <div className="flex min-w-0 items-center gap-3 rounded-lg bg-white px-3 py-2">
           <BrandLogo file="upjv-bleu.png" name="UPJV" width={802} height={929} className="h-10 w-auto shrink-0"/>
@@ -347,10 +596,7 @@ function FollowWorkspace() {
         <p className="hidden text-sm leading-5 font-semibold sm:block">Suivi des étudiants<br/><span className="font-normal text-soft">Master MIAGE</span></p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button type="button" className="relative grid size-11 cursor-pointer place-items-center rounded-lg border border-white/40 hover:bg-white/15" onClick={() => notifications.current?.showModal()} aria-label="Notifications : aucune nouvelle notification">
-          <Icon name="bell" size={21}/>
-          <span aria-hidden="true" className="absolute -top-1 -right-1 grid min-w-5 place-items-center rounded-lg border border-white bg-[#AD2531] px-1 text-xs font-bold leading-[18px] text-white">0</span>
-        </button>
+        <NotificationMenu entries={activity} unread={unread} onRead={() => setReadIds(activity.map(({ id }) => id))}/>
         <div className="flex items-center gap-2">
           <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">LM</span>
           <p className="text-sm leading-5 font-semibold">Léa Martin <span className="font-normal text-soft">– Étudiant</span></p>
@@ -409,8 +655,11 @@ function FollowWorkspace() {
             {feasibility && <p role="status" className="mt-4 break-words text-sm font-semibold text-upjv">Fiche de faisabilité déposée{feasibility.file ? ` : ${feasibility.file.name}` : '.'}</p>}
           </>}
 
-          {section === 'Synthèses' && <section className={`${panelClass} p-5 sm:p-6`}>
-            <h2 className="text-2xl font-bold text-upjv">Synthèses</h2>
+          {section === 'Synthèses' && <>
+            <Summaries records={summaries} onSubmit={submitSummary} dialogClass={dialogClass}/>
+            <details className={`${panelClass} mt-4 px-5 sm:px-6`}>
+              <summary className="min-h-12 cursor-pointer py-3 text-sm font-semibold text-upjv">Récapitulatif de la visite et de la fiche de faisabilité</summary>
+              <div className="pb-5">
             {visit ? <div className="mt-5 grid gap-4"><VisitStatus/><VisitDetails visit={visit}/></div> : <p className="mt-3 text-sm">Aucune date de visite n’a été proposée.</p>}
             <h3 className="mt-6 text-base font-bold text-upjv">Fiche de faisabilité</h3>
             {feasibility ? <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
@@ -420,27 +669,22 @@ function FollowWorkspace() {
                 ['Fichier', feasibility.file?.name ?? 'Aucun fichier joint'],
               ].map(([label, value]) => <div className="min-w-0 break-words rounded-lg bg-page p-3" key={label}><dt className="font-semibold text-upjv">{label}</dt><dd className="mt-1 whitespace-pre-line">{value}</dd></div>)}
             </dl> : <p className="mt-2 text-sm">Aucune fiche de faisabilité n’a été déposée.</p>}
-          </section>}
+              </div>
+            </details>
+          </>}
 
           {section === 'Communication' && <section className={`${panelClass} p-5 sm:p-6`}>
             <h2 className="text-2xl font-bold text-upjv">Communication</h2>
             <p className="mt-2 text-sm">Retrouvez l’historique des propositions et des dépôts.</p>
-            {activity.length ? <ul className="mt-4 divide-y divide-soft border-y border-soft">
-              {activity.map((entry, index) => <li key={`${activity.length - index}-${entry}`} className="flex items-center gap-3 py-3 text-sm"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name="message" size={16}/></span>{entry}</li>)}
+            {sessionActivity.length ? <ul className="mt-4 divide-y divide-soft border-y border-soft">
+              {sessionActivity.map(({ id, text }) => <li key={id} className="flex items-center gap-3 py-3 text-sm"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name="message" size={16}/></span>{text}</li>)}
             </ul> : <p className="mt-4 rounded-lg bg-page p-3 text-sm">Aucune activité pour le moment.</p>}
           </section>}
         </div>
+        <ActionHistory entries={activity}/>
         <p className="mt-6 text-sm">Données de démonstration · Modifications conservées dans cet espace jusqu’à la déconnexion.</p>
       </main>
     </div>
-
-    <dialog ref={notifications} className={`${dialogClass} max-w-md`} aria-labelledby="titre-notifications">
-      <h2 id="titre-notifications" className="text-xl font-bold text-upjv">Notifications</h2>
-      <p className="mt-3 text-sm leading-6">Vous n’avez pas de nouvelle notification.</p>
-      <form method="dialog" className="mt-5 flex flex-wrap justify-end gap-2">
-        <button className={secondary}>Fermer</button>
-      </form>
-    </dialog>
 
     <dialog ref={submission} className={`${dialogClass} max-w-2xl`} aria-labelledby="titre-faisabilite" onClose={() => submission.current?.querySelector('form')?.reset()}>
       <h2 id="titre-faisabilite" className="text-xl font-bold text-upjv">Déposer la fiche de faisabilité</h2>
