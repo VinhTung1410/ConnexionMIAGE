@@ -1,4 +1,13 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', sans-serif;
+  --color-upjv: #002E5A;
+  --color-soft: #E8F0F7;
+  --color-page: #F5F7FA;
+  --color-ink: #343A40;
+}
 
 @layer base {
   html {
