@@ -23,6 +23,11 @@ const pictograms = {
   alert: <><path d="M10.3 4.7 3 18a1.5 1.5 0 0 0 1.3 2.2h15.4A1.5 1.5 0 0 0 21 18L13.7 4.7a1.9 1.9 0 0 0-3.4 0Z"/><path d="M12 9v4m0 3h.01"/></>,
   clip: <path d="m8 13 6.5-6.5a2.8 2.8 0 0 1 4 4l-8 8a4.2 4.2 0 0 1-6-6l8.5-8.5"/>,
   list: <path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>,
+  globe: <><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></>,
+  plus: <path d="M12 5v14M5 12h14"/>,
+  close: <path d="m6 6 12 12M6 18 18 6"/>,
+  search: <><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></>,
+  send: <path d="m22 2-7 20-4-9-9-4 20-7Zm0 0L11 13"/>,
 }
 
 type IconName = keyof typeof pictograms
@@ -546,6 +551,7 @@ function useFollowData() {
   const [feasibility, setFeasibility] = useState<Feasibility | null>(null)
   const [summaries, setSummaries] = useState(sampleSummaries)
   const [activity, setActivity] = useState(initialActions)
+  const [conversations, setConversations] = useState(initialConversations)
 
   function recordAction(text: string, state: ActionEntry['state'], replace?: string) {
     const entry = { id: `action-${crypto.randomUUID()}`, text, state, date: localDate() }
@@ -580,7 +586,7 @@ function useFollowData() {
       approvals.length === participants.length ? 'proposition-exemple' : undefined)
   }
 
-  return { sampleVisit, visit, feasibility, setFeasibility, summaries, activity, recordAction, submitSummary, reviewSummary, proposeVisit, approveVisit }
+  return { sampleVisit, visit, feasibility, setFeasibility, summaries, activity, recordAction, submitSummary, reviewSummary, proposeVisit, approveVisit, conversations, setConversations }
 }
 
 type FollowData = ReturnType<typeof useFollowData>
@@ -643,14 +649,213 @@ function FollowShell({ person, role, initials, section, onSection, activity, int
   </div>
 }
 
-function FollowCommunication({ activity }: { activity: ActionEntry[] }) {
-  const sessionActivity = activity.filter(({ id }) => id.startsWith('action-'))
-  return <section className={`${panelClass} p-5 sm:p-6`}>
-    <h2 className="text-2xl font-bold text-upjv">Communication</h2>
-    <p className="mt-2 text-sm">Retrouvez les propositions, les dépôts et les retours sur le suivi.</p>
-    {sessionActivity.length ? <ul className="mt-4 divide-y divide-soft border-y border-soft">
-      {sessionActivity.map(({ id, text }) => <li key={id} className="flex items-center gap-3 py-3 text-sm"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name="message" size={16}/></span>{text}</li>)}
-    </ul> : <p className="mt-4 rounded-lg bg-page p-3 text-sm">Aucune activité pour le moment.</p>}
+const chatPeople = [...participants, { key: 'caracotte', person: 'M. Caracotte', initials: 'MC', name: 'Responsable d’année' }] as const
+type ChatPerson = (typeof chatPeople)[number]
+type ChatKey = ChatPerson['key']
+type Visibility = 'publique' | 'privée'
+type ChatMessage = { id: string; author: ChatKey; text: string; at: string }
+type Conversation = { id: string; title: string; visibility: Visibility; members: ChatKey[]; avatar?: ChatKey; created: string; messages: ChatMessage[] }
+const personFor = (key: ChatKey) => chatPeople.find((person) => person.key === key)!
+const conversationIcon = (visibility: Visibility) => visibility === 'publique' ? 'globe' : 'lock'
+const chatTime = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' })
+const chatDay = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' })
+const normalizeName = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr')
+
+function initialConversations(): Conversation[] {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  function thread(id: string, title: string, visibility: Visibility, avatar: ChatKey | undefined, lines: [ChatKey, string, number][]): Conversation {
+    const messages = lines.map(([author, text, minutes], index) => ({ id: `${id}-${index}`, author, text, at: ago(minutes) }))
+    return { id, title, visibility, avatar, members: chatPeople.map(({ key }) => key), created: messages[0].at, messages }
+  }
+  return [
+    thread('visite', 'Organisation de la visite', 'publique', undefined, [
+      ['etudiant', 'Bonjour à tous ! J’ai proposé une date pour la prochaine visite. Est-ce que ce créneau vous conviendrait ?', 46],
+      ['tuteur-universitaire', 'Bonjour Léa. Merci pour la proposition ! Pourriez-vous nous confirmer le lieu de rendez-vous ?', 40],
+      ['etudiant', 'Bien sûr, rendez-vous à l’accueil de l’Atelier Numérique Amiénois, rue des Jacobins.', 35],
+      ['tuteur-entreprise', 'Parfait, je vous retrouverai à l’accueil. À bientôt !', 28],
+    ]),
+    thread('syntheses', 'Synthèses hebdomadaires', 'publique', 'tuteur-universitaire', [
+      ['tuteur-universitaire', 'Pensez à joindre vos livrables à la prochaine synthèse.', 115],
+      ['etudiant', 'Merci, je les ajouterai à mon prochain dépôt.', 95],
+    ]),
+    thread('infos', 'Informations Master MIAGE', 'publique', 'caracotte', [
+      ['caracotte', 'Le calendrier de suivi de la promotion est à jour. Bonne semaine à tous !', 1500],
+    ]),
+    thread('bilan', 'Préparation du bilan', 'privée', 'tuteur-entreprise', [
+      ['tuteur-entreprise', 'Bonjour, je prépare les points à aborder pour le bilan. Avez-vous des sujets à ajouter ?', 65],
+      ['etudiant', 'Oui, j’aimerais faire le point sur les tests et les prochaines étapes.', 59],
+    ]),
+    thread('dossier', 'Point sur le dossier', 'privée', 'caracotte', [
+      ['caracotte', 'Vous pouvez me transmettre vos questions sur le dossier dans cette conversation.', 1700],
+    ]),
+  ]
+}
+
+function ChatAvatar({ person, icon = 'message', compact = false }: { person?: ChatPerson; icon?: IconName; compact?: boolean }) {
+  return <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full border border-soft bg-soft text-sm font-bold text-upjv ${compact ? 'size-8' : 'size-10'}`}>
+    {person ? person.initials : <Icon name={icon} size={19}/>}
+  </span>
+}
+
+function NewConversation({ actor, onCreate }: { actor: ParticipantKey; onCreate: (title: string, visibility: Visibility, recipients: ChatKey[]) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [visibility, setVisibility] = useState<Visibility>('publique')
+  const [title, setTitle] = useState('')
+  const [search, setSearch] = useState('')
+  const [recipients, setRecipients] = useState<ChatKey[]>([])
+  const matches = chatPeople.filter((person) => person.key !== actor && normalizeName(`${person.person} ${person.name}`).includes(normalizeName(search.trim())))
+  const canCreate = visibility === 'publique' ? Boolean(title.trim()) : recipients.length > 0
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!canCreate) return
+    onCreate(visibility === 'publique' ? title.trim() : recipients.map((key) => personFor(key).person).join(', '), visibility, recipients)
+    dialog.current?.close()
+  }
+
+  return <>
+    <button type="button" className={`${secondary} w-full`} onClick={() => {
+      setVisibility('publique'); setTitle(''); setSearch(''); setRecipients([])
+      dialog.current?.showModal()
+    }}><Icon name="plus" size={18}/>Nouvelle conversation</button>
+    <dialog ref={dialog} className={`${dialogClass} max-w-lg`} aria-labelledby="titre-nouvelle-conversation">
+      <h3 id="titre-nouvelle-conversation" className="text-xl font-bold text-upjv">Nouvelle conversation</h3>
+      <form className="mt-5 grid gap-4" onSubmit={submit}>
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 text-sm font-semibold text-upjv">Visibilité</legend>
+          {([
+            ['publique', 'Publique (visible par tous les participants du suivi)'],
+            ['privée', 'Privée'],
+          ] as const).map(([value, label]) => <label key={value} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-soft p-3 text-sm font-semibold text-upjv ${visibility === value ? 'bg-soft' : 'bg-white'}`}>
+            <input type="radio" name="visibilite" value={value} checked={visibility === value} onChange={() => setVisibility(value)} className="size-4 shrink-0 accent-upjv"/>
+            <Icon name={conversationIcon(value)} size={17}/>{label}
+          </label>)}
+        </fieldset>
+        {visibility === 'publique' ? <Field title="Nom de la conversation"><input className={controlClass} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex. : Suivi de l’alternance" maxLength={80} required/></Field> : <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-semibold text-upjv">Choisir les destinataires</legend>
+          {recipients.length > 0 && <ul aria-label="Destinataires sélectionnés" className="mb-2 flex flex-wrap gap-2">
+            {recipients.map((key) => <li key={key}><button type="button" onClick={(event) => {
+              setRecipients((current) => current.filter((item) => item !== key))
+              event.currentTarget.closest('fieldset')?.querySelector('input')?.focus()
+            }} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-soft px-2 text-sm font-semibold text-upjv hover:underline" aria-label={`Retirer ${personFor(key).person}`}>
+              <ChatAvatar person={personFor(key)} compact/>{personFor(key).person}<Icon name="close" size={15}/>
+            </button></li>)}
+          </ul>}
+          <div className="relative">
+            <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-upjv"><Icon name="search" size={18}/></span>
+            <input className={`${controlClass} pl-10`} type="search" aria-label="Rechercher une personne" placeholder="Rechercher une personne…" value={search} onChange={(event) => setSearch(event.target.value)}/>
+          </div>
+          <ul className="mt-2 max-h-48 divide-y divide-soft overflow-y-auto rounded-lg border border-soft" aria-label="Personnes disponibles">
+            {matches.map((person) => <li key={person.key}><label className="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-page">
+              <ChatAvatar person={person} compact/><span className="min-w-0 flex-1"><strong className="block text-upjv">{person.person}</strong>{person.name}</span>
+              <input type="checkbox" className="size-4 shrink-0 accent-upjv" checked={recipients.includes(person.key)} onChange={() => {
+                setRecipients((current) => current.includes(person.key) ? current.filter((key) => key !== person.key) : [...current, person.key])
+              }}/>
+            </label></li>)}
+            {!matches.length && <li className="p-3 text-sm">Aucun résultat pour cette recherche.</li>}
+          </ul>
+        </fieldset>}
+        <div className="flex flex-wrap justify-end gap-2 border-t border-soft pt-4">
+          <button type="button" className={secondary} onClick={() => dialog.current?.close()}>Annuler</button>
+          <button type="submit" className={`${primary} disabled:cursor-not-allowed disabled:bg-soft disabled:text-upjv disabled:no-underline`} disabled={!canCreate}>Créer</button>
+        </div>
+      </form>
+    </dialog>
+  </>
+}
+
+function FollowCommunication({ data, actor }: { data: FollowData; actor: ParticipantKey }) {
+  const [visibility, setVisibility] = useState<Visibility>('publique')
+  const [selected, setSelected] = useState<string | null>(null)
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const log = useRef<HTMLDivElement>(null)
+  const recent = (item: Conversation) => item.messages.at(-1)?.at ?? item.created
+  const threads = data.conversations.filter((item) => item.visibility === visibility && (visibility === 'publique' || item.members.includes(actor)))
+    .sort((a, b) => recent(b).localeCompare(recent(a)))
+  const thread = threads.find(({ id }) => id === selected) ?? threads[0]
+  const draft = thread ? drafts[thread.id] ?? '' : ''
+  const lastMessageId = thread?.messages.at(-1)?.id
+
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }, [thread?.id, lastMessageId])
+
+  function create(title: string, type: Visibility, recipients: ChatKey[]) {
+    const id = crypto.randomUUID()
+    const next: Conversation = { id, title, visibility: type, members: type === 'privée' ? [actor, ...recipients] : chatPeople.map(({ key }) => key), avatar: type === 'privée' && recipients.length === 1 ? recipients[0] : undefined, created: new Date().toISOString(), messages: [] }
+    data.setConversations((current) => [next, ...current])
+    setVisibility(type)
+    setSelected(id)
+  }
+
+  function send(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!thread || !draft.trim()) return
+    const message: ChatMessage = { id: crypto.randomUUID(), author: actor, text: draft.trim(), at: new Date().toISOString() }
+    data.setConversations((current) => current.map((item) => item.id === thread.id ? { ...item, messages: [...item.messages, message] } : item))
+    setDrafts((current) => ({ ...current, [thread.id]: '' }))
+  }
+
+  return <section aria-labelledby="titre-communication">
+    <h2 id="titre-communication" className="text-2xl font-bold tracking-tight text-upjv">Communication</h2>
+    <p className="mt-1 text-sm leading-6">Échangez avec les participants de votre suivi.</p>
+    <div className={`${panelClass} mt-4 grid min-w-0 md:h-[520px] md:grid-cols-[minmax(240px,0.8fr)_minmax(0,2fr)]`}>
+      <aside aria-label="Conversations" className="flex min-h-0 min-w-0 flex-col border-b border-soft md:border-r md:border-b-0">
+        <div className="px-4 pt-4">
+          <h3 className="text-base font-bold text-upjv">Conversations</h3>
+          <div role="group" aria-label="Filtrer les conversations" className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-page p-1">
+            {(['publique', 'privée'] as const).map((type) => <button key={type} type="button" aria-pressed={visibility === type} onClick={() => { setVisibility(type); setSelected(null) }} className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-2 text-sm font-semibold text-upjv ${visibility === type ? 'bg-soft' : 'hover:bg-white'}`}>
+              <Icon name={conversationIcon(type)} size={16}/>{type === 'publique' ? 'Publiques' : 'Privées'}
+            </button>)}
+          </div>
+        </div>
+        <ul className="mt-2 max-h-60 min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-2 md:max-h-none">
+          {threads.map((item) => {
+            const latest = item.messages.at(-1)
+            const time = new Date(recent(item))
+            const recentLabel = time.toDateString() === new Date().toDateString() ? chatTime.format(time) : chatDay.format(time)
+            return <li key={item.id}><button type="button" aria-current={thread?.id === item.id ? 'true' : undefined} onClick={() => setSelected(item.id)} className={`grid min-h-16 w-full min-w-0 cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-lg px-2 py-2 text-left hover:bg-page focus-visible:-outline-offset-2 ${thread?.id === item.id ? 'bg-soft hover:bg-soft' : ''}`}>
+              <ChatAvatar icon={conversationIcon(item.visibility)} person={item.avatar ? personFor(item.avatar) : undefined}/>
+              <span className="min-w-0">
+                <span className="flex min-w-0 items-center gap-1 text-sm font-semibold text-upjv"><Icon name={conversationIcon(item.visibility)} size={14}/><span className="truncate" title={item.title}>{item.title}</span></span>
+                <span className="mt-1 flex min-w-0 items-center justify-between gap-2 text-sm"><span className="truncate">{latest ? latest.text : 'Aucun message'}</span><time className="shrink-0" dateTime={recent(item)}>{recentLabel}</time></span>
+              </span>
+            </button></li>
+          })}
+          {!threads.length && <li className="px-3 py-4 text-sm">Aucune conversation dans cette catégorie.</li>}
+        </ul>
+        <div className="border-t border-soft p-4"><NewConversation actor={actor} onCreate={create}/></div>
+      </aside>
+
+      {thread ? <div className="flex min-h-[440px] min-w-0 flex-col md:min-h-0">
+        <header className="flex items-center gap-3 border-b border-soft px-4 py-3 sm:px-5">
+          <ChatAvatar icon={conversationIcon(thread.visibility)} person={thread.avatar ? personFor(thread.avatar) : undefined}/>
+          <div className="min-w-0">
+            <h3 className="break-words text-base font-bold text-upjv">{thread.title}</h3>
+            <p className="mt-1 flex items-start gap-2 text-sm"><Icon name={conversationIcon(thread.visibility)} size={16}/><span>{thread.visibility === 'publique' ? 'Publique · Tous les participants du suivi' : `Privée · ${thread.members.length} participants`}</span></p>
+          </div>
+        </header>
+        <div ref={log} role="log" aria-label={`Messages : ${thread.title}`} tabIndex={0} className="min-h-0 max-h-96 flex-1 space-y-3 overflow-y-auto p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-upjv sm:px-5 md:max-h-none">
+          {thread.messages.length > 0 && <p className="text-center text-sm font-medium">{chatDay.format(new Date(thread.messages[0].at))}</p>}
+          {thread.messages.map((message) => {
+            const author = personFor(message.author)
+            const own = message.author === actor
+            return <div key={message.id} className={`flex items-end gap-2 ${own ? 'justify-end' : ''}`}>
+              {!own && <ChatAvatar person={author} compact/>}
+              <div className={`min-w-0 max-w-[86%] sm:max-w-[80%] ${own ? 'text-right' : ''}`}>
+                <p className="mb-1 text-sm"><span className="font-semibold text-upjv">{own ? 'Vous' : author.person}</span><span aria-hidden="true"> · </span><time dateTime={message.at}>{chatTime.format(new Date(message.at))}</time></p>
+                <p className={`inline-block rounded-lg px-3 py-2 text-left text-sm leading-6 break-words whitespace-pre-wrap ${own ? 'bg-upjv text-white' : 'bg-soft text-ink'}`}>{message.text}</p>
+              </div>
+            </div>
+          })}
+          {!thread.messages.length && <p className="py-8 text-center text-sm">Aucun message. Lancez la discussion en envoyant le premier.</p>}
+        </div>
+        <form onSubmit={send} className="flex items-center gap-2 border-t border-soft p-3 sm:px-5">
+          <input className={`${controlClass} flex-1 bg-page`} value={draft} onChange={(event) => setDrafts((current) => ({ ...current, [thread.id]: event.target.value }))} maxLength={2000} placeholder="Écrire un message…" aria-label="Écrire un message…"/>
+          <button type="submit" aria-label="Envoyer le message" disabled={!draft.trim()} className={`${primary} shrink-0 disabled:cursor-not-allowed disabled:bg-soft disabled:text-upjv disabled:no-underline`}><Icon name="send" size={18}/><span className="hidden sm:inline">Envoyer</span></button>
+        </form>
+      </div> : <div className="grid min-h-52 place-items-center p-5 text-center text-sm">Créez une conversation pour commencer à échanger.</div>}
+    </div>
   </section>
 }
 
@@ -730,7 +935,7 @@ function FollowWorkspace({ data }: { data: FollowData }) {
             </details>
           </>}
 
-          {section === 'Communication' && <FollowCommunication activity={activity}/>}
+          {section === 'Communication' && <FollowCommunication data={data} actor={student.key}/>}
     </FollowShell>
 
     <dialog ref={submission} className={`${dialogClass} max-w-2xl`} aria-labelledby="titre-faisabilite" onClose={() => submission.current?.querySelector('form')?.reset()}>
@@ -895,7 +1100,7 @@ function TutorWorkspace({ data, tutor }: { data: FollowData; tutor: TutorPartici
     intro="Suivez les visites et évaluez les synthèses de votre étudiante.">
     {section === 'Visites' && <TutorVisit data={data} tutor={tutor}/>}
     {section === 'Synthèses' && <TutorSummaries data={data}/>}
-    {section === 'Communication' && <FollowCommunication activity={data.activity}/>}
+    {section === 'Communication' && <FollowCommunication data={data} actor={tutor.key}/>}
   </FollowShell>
 }
 
