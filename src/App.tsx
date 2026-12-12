@@ -28,6 +28,9 @@ const pictograms = {
   close: <path d="m6 6 12 12M6 18 18 6"/>,
   search: <><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></>,
   send: <path d="m22 2-7 20-4-9-9-4 20-7Zm0 0L11 13"/>,
+  download: <path d="M12 4v12m-5-5 5 5 5-5M4 17v4h16v-4"/>,
+  dashboard: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
+  users: <><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m1-15a3 3 0 0 1 0 6m1 3a4 4 0 0 1 4 4v2"/></>,
 }
 
 type IconName = keyof typeof pictograms
@@ -1104,8 +1107,343 @@ function TutorWorkspace({ data, tutor }: { data: FollowData; tutor: TutorPartici
   </FollowShell>
 }
 
+const stageSections = [
+  { title: 'Tableau de bord', icon: 'dashboard', intro: 'Suivez la situation de la promotion et repérez les dossiers à traiter.' },
+  { title: 'Gestion des étudiants', icon: 'graduation', intro: 'Consultez les dossiers, les contrats et les affectations de la promotion.' },
+  { title: 'Gestion des tuteurs', icon: 'users', intro: 'Répartissez le suivi des étudiants entre les tuteurs universitaires.' },
+] as const
+type StageSection = (typeof stageSections)[number]['title']
+const stageTutors = [
+  { id: 'lapujade', name: 'Mme Lapujade', initials: 'ML' },
+  { id: 'caracotte', name: 'M. Caracotte', initials: 'MC' },
+  { id: 'garnier', name: 'Mme Garnier', initials: 'MG' },
+  { id: 'leclerc', name: 'M. Leclerc', initials: 'ML' },
+] as const
+const placement = {
+  'en-entreprise': { label: 'En entreprise', color: 'validé' },
+  'en-attente': { label: 'Convention en attente', color: 'en-attente' },
+  'en-recherche': { label: 'En recherche', color: 'urgent' },
+} as const
+type StageStudent = {
+  id: string; name: string; year: 'M1' | 'M2'; company: string; contract: string;
+  state: keyof typeof placement; tutor: string; history: { text: string; date: string }[]
+}
+const stageSeeds = (): StageStudent[] => {
+  const records: Omit<StageStudent, 'history'>[] = [
+    { id: 'lea', name: 'Léa Martin', year: 'M1', company: 'Atelier Numérique Amiénois', contract: 'Stage', state: 'en-entreprise', tutor: 'lapujade' },
+    { id: 'yanis', name: 'Yanis Bernard', year: 'M1', company: '', contract: '', state: 'en-recherche', tutor: '' },
+    { id: 'lina', name: 'Lina Lefèvre', year: 'M2', company: 'Solutions Picardes', contract: 'Alternance', state: 'en-attente', tutor: 'caracotte' },
+    { id: 'camille', name: 'Camille Moreau', year: 'M2', company: 'Horizon Données', contract: 'Alternance', state: 'en-entreprise', tutor: 'lapujade' },
+    { id: 'ines', name: 'Inès Robert', year: 'M1', company: '', contract: '', state: 'en-recherche', tutor: 'garnier' },
+    { id: 'adam', name: 'Adam Dubois', year: 'M2', company: 'Coopérative du Numérique', contract: 'Stage alterné', state: 'en-entreprise', tutor: '' },
+    { id: 'nora', name: 'Nora Petit', year: 'M1', company: 'Studio des Hortillonnages', contract: 'Stage', state: 'en-entreprise', tutor: 'garnier' },
+    { id: 'hugo', name: 'Hugo Laurent', year: 'M2', company: '', contract: '', state: 'en-recherche', tutor: 'caracotte' },
+  ]
+  return records.map((record, index) => ({ ...record, history: [{ text: `Dossier ajouté à la promotion ${record.year}.`, date: localDate(-26 - index) }] }))
+}
+const stageTutorName = (id: string) => stageTutors.find((tutor) => tutor.id === id)?.name ?? 'Non affecté'
+const nameInitials = (name: string) => name.split(' ').map((part) => part[0]).slice(0, 2).join('')
+const tableCell = 'px-4 py-3 text-sm'
+
+function StageTable({ headings, label, children }: { headings: string[]; label: string; children: ReactNode }) {
+  return <div className="overflow-x-auto rounded-lg border border-soft" role="region" aria-label={label} tabIndex={0}>
+    <table className="w-full min-w-[640px] border-collapse text-left">
+      <thead className="bg-soft text-upjv"><tr>{headings.map((title) => <th key={title} className={`${tableCell} font-semibold`} scope="col">{title}</th>)}</tr></thead>
+      <tbody className="divide-y divide-soft">{children}</tbody>
+    </table>
+  </div>
+}
+
+function StageDashboard({ records, onFilter, onStudent }: {
+  records: StageStudent[]; onFilter: (year: string, state: string, onlyUnassigned?: boolean) => void; onStudent: (record: StageStudent) => void
+}) {
+  const metrics = [
+    { label: 'Étudiants M1', icon: 'graduation', count: records.filter(({ year }) => year === 'M1').length, select: () => onFilter('M1', '') },
+    { label: 'Étudiants M2', icon: 'book', count: records.filter(({ year }) => year === 'M2').length, select: () => onFilter('M2', '') },
+    { label: 'En recherche d’entreprise', icon: 'briefcase', count: records.filter(({ state }) => state === 'en-recherche').length, select: () => onFilter('', 'en-recherche') },
+    { label: 'Sans tuteur', icon: 'users', count: records.filter(({ tutor }) => !tutor).length, select: () => onFilter('', '', true) },
+  ] as const
+  const alerts = records.flatMap((record) => {
+    const issues = []
+    if (record.state === 'en-recherche') issues.push({ label: 'Recherche d’entreprise', description: 'Aucune entreprise renseignée', badge: 'Urgent', state: 'urgent' } as const)
+    if (!record.tutor) issues.push({ label: 'Tuteur à affecter', description: 'Aucun tuteur universitaire désigné', badge: 'En attente', state: 'en-attente' } as const)
+    if (record.state === 'en-attente') issues.push({ label: 'Convention en attente', description: record.company, badge: 'En attente', state: 'en-attente' } as const)
+    return issues.map((issue) => ({ ...issue, record }))
+  }).sort((a, b) => Number(b.state === 'urgent') - Number(a.state === 'urgent'))
+  return <>
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {metrics.map(({ label, icon, count, select }) => <button key={label} type="button" onClick={select} className={`${panelClass} flex min-h-36 cursor-pointer flex-col items-start gap-2 p-4 text-left hover:border-upjv sm:p-5`}>
+        <span className="flex w-full items-center justify-between text-upjv"><span className="grid size-10 place-items-center rounded-lg bg-soft"><Icon name={icon}/></span><Icon name="arrow" size={17}/></span>
+        <span className="text-[32px] leading-none font-bold tabular-nums text-upjv">{count}</span>
+        <span className="text-sm font-semibold">{label}</span>
+      </button>)}
+    </div>
+    <section className={`${panelClass} mt-6 p-4 sm:p-6`} aria-label="Alertes de la promotion">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PanelHeading icon="bell" title="Alertes de la promotion" description="Dossiers nécessitant votre attention."/>
+        <span className="rounded-lg bg-soft px-3 py-2 text-sm font-semibold text-upjv">{alerts.length} {alerts.length === 1 ? 'alerte' : 'alertes'}</span>
+      </div>
+      {alerts.length ? <ul className="mt-4 divide-y divide-soft border-t border-soft">
+        {alerts.map((alert) => <li key={`${alert.record.id}-${alert.label}`}><button type="button" onClick={() => onStudent(alert.record)} className="flex min-h-14 w-full cursor-pointer flex-wrap items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-page">
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name={alert.state === 'urgent' ? 'alert' : 'clock'} size={17}/></span>
+          <span className="min-w-36 flex-1 text-sm"><strong className="block text-upjv">{alert.label} · {alert.record.name}</strong><span>{alert.record.year} · {alert.description}</span></span>
+          <StatusBadge state={alert.state}>{alert.badge}</StatusBadge><span className="text-upjv"><Icon name="chevron" size={16}/></span>
+        </button></li>)}
+      </ul> : <p className="mt-4 rounded-lg bg-page p-4 text-sm">Aucune alerte pour la promotion.</p>}
+    </section>
+  </>
+}
+
+function StagesWorkspace({ records, setRecords }: { records: StageStudent[]; setRecords: (update: (current: StageStudent[]) => StageStudent[]) => void }) {
+  const [section, setSection] = useState<StageSection>('Tableau de bord')
+  const [search, setSearch] = useState('')
+  const [year, setYear] = useState('')
+  const [state, setState] = useState('')
+  const [unassigned, setUnassigned] = useState(false)
+  const [selectedId, setSelectedId] = useState('')
+  const [showHistory, setShowHistory] = useState(false)
+  const [assignment, setAssignment] = useState<{ mode: 'assigner' | 'changer'; student: string; tutor: string }>({ mode: 'assigner', student: '', tutor: '' })
+  const [message, setMessage] = useState('')
+  const [toast, setToast] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const drawer = useRef<HTMLDialogElement>(null)
+  const drawerClose = useRef<HTMLButtonElement>(null)
+  const removal = useRef<HTMLDialogElement>(null)
+  const compose = useRef<HTMLDialogElement>(null)
+  const assign = useRef<HTMLDialogElement>(null)
+  const drawerTabs = useRef<(HTMLButtonElement | null)[]>([])
+  const currentSection = stageSections.find(({ title }) => title === section)!
+  const selected = records.find(({ id }) => id === selectedId)
+  const shown = records.filter((record) => (!year || record.year === year) && (!state || record.state === state) && (!unassigned || !record.tutor)
+    && normalizeName(`${record.name} ${record.company} ${stageTutorName(record.tutor)}`).includes(normalizeName(search.trim())))
+  const assignable = records.filter((record) => assignment.mode === 'assigner' ? !record.tutor : Boolean(record.tutor))
+  const currentTutor = assignable.find(({ id }) => id === assignment.student)?.tutor
+
+  useEffect(() => { heading.current?.focus() }, [])
+  useEffect(() => { if (drawer.current?.open) drawerClose.current?.focus() }, [selectedId])
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(''), 4500)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  function openStudent(record: StageStudent) {
+    setSelectedId(record.id)
+    setShowHistory(false)
+    drawer.current?.showModal()
+  }
+
+  function updateStudent(id: string, fields: Partial<StageStudent>, text: string) {
+    setRecords((current) => current.map((record) => record.id === id ? { ...record, ...fields, history: [{ text, date: localDate() }, ...record.history] } : record))
+  }
+
+  function openAssignment(mode: 'assigner' | 'changer', student = '') {
+    setAssignment({ mode, student, tutor: '' })
+    assign.current?.showModal()
+  }
+
+  function confirmAssignment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!assignment.student || !assignment.tutor || currentTutor === assignment.tutor) return
+    updateStudent(assignment.student, { tutor: assignment.tutor }, `Affectation à ${stageTutorName(assignment.tutor)}.`)
+    assign.current?.close()
+    setToast('Affectation enregistrée')
+  }
+
+  function exportPromotion() {
+    const cell = (value: string) => `"${value.replaceAll('"', '""')}"`
+    const rows = [
+      ['Étudiant', 'Année', 'Entreprise', 'Contrat', 'Statut', 'Tuteur universitaire'],
+      ...records.map((record) => [record.name, record.year, record.company, record.contract, placement[record.state].label, stageTutorName(record.tutor)]),
+    ]
+    const url = URL.createObjectURL(new Blob(['\uFEFF', rows.map((row) => row.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'mon-master-promotion.csv'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  return <div className="min-h-dvh bg-page text-ink">
+    <header className="flex flex-wrap items-center justify-between gap-4 bg-upjv px-4 py-3 text-white sm:px-8">
+      <div className="flex items-center gap-4">
+        <div className="flex min-w-0 items-center gap-3 rounded-lg bg-white px-3 py-2">
+          <BrandLogo file="upjv-bleu.png" name="UPJV" width={802} height={929} className="h-10 w-auto shrink-0"/>
+          <div aria-hidden="true" className="h-8 w-px shrink-0 bg-soft"/>
+          <BrandLogo file="miage-amiens.png" name="MIAGE Amiens" width={1024} height={235} className="h-auto min-w-0 w-24"/>
+        </div>
+        <p className="hidden text-sm leading-5 font-semibold sm:block">Suivi des étudiants<br/><span className="font-normal text-soft">Master MIAGE</span></p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">MB</span>
+        <p className="text-sm leading-5 font-semibold">Mme Barry <span className="font-normal text-soft">– Responsable des stages et de l’alternance</span></p>
+        <a href="#connexion" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm font-semibold hover:bg-white/15"><Icon name="exit" size={17}/>Se déconnecter</a>
+      </div>
+    </header>
+    <div className="grid min-h-[calc(100dvh-80px)] lg:grid-cols-[240px_minmax(0,1fr)]">
+      <aside className="flex flex-col bg-upjv p-4 text-white lg:border-t lg:border-white/20 lg:pt-8">
+        <p className="mb-3 hidden px-3 text-sm font-semibold text-soft lg:block">Navigation</p>
+        <nav aria-label="Navigation de gestion" className="flex flex-wrap gap-2 lg:flex-col">
+          {stageSections.map(({ title, icon }) => <button key={title} type="button" aria-current={section === title ? 'page' : undefined} onClick={() => setSection(title)}
+            className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold ${section === title ? 'bg-soft text-upjv focus-visible:outline-white' : 'text-white hover:bg-white/15'}`}>
+            <Icon name={icon}/>{title}{section === title && <span className="ml-auto hidden lg:block"><Icon name="chevron" size={16}/></span>}
+          </button>)}
+        </nav>
+        <p className="mt-auto hidden items-center gap-2 border-t border-white/20 px-3 pt-4 text-sm text-soft lg:flex"><Icon name="shield" size={16}/>Mode démonstration</p>
+      </aside>
+      <main className="mx-auto w-full max-w-[1360px] min-w-0 p-4 sm:p-8 xl:px-10">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="flex items-center gap-2 text-sm"><Icon name="graduation" size={17}/>Master MIAGE <Icon name="chevron" size={14}/><span className="font-semibold text-upjv">Responsable des stages – Gestion</span></p>
+            <h1 ref={heading} tabIndex={-1} className="mt-4 text-[32px] leading-tight font-bold tracking-[-0.035em] text-upjv sm:text-[36px]">{section}</h1>
+            <p className="mt-2 text-sm leading-6 sm:text-base">{currentSection.intro}</p>
+          </div>
+          <button type="button" className={primary} onClick={exportPromotion}><Icon name="download" size={18}/>Télécharger le fichier Mon Master</button>
+        </div>
+        <div className="mt-6 border-t border-soft pt-6">
+          {section === 'Tableau de bord' && <StageDashboard records={records} onStudent={openStudent} onFilter={(nextYear, nextState, withoutTutor = false) => {
+            setSearch(''); setYear(nextYear); setState(nextState); setUnassigned(withoutTutor); setSection('Gestion des étudiants')
+          }}/>}
+          {section === 'Gestion des étudiants' && <section className={`${panelClass} p-4 sm:p-6`} aria-label="Liste des étudiants">
+            <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(120px,0.75fr)_minmax(170px,1fr)]">
+              <Field title="Rechercher un étudiant"><span className="relative block"><span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-upjv"><Icon name="search" size={18}/></span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={`${controlClass} pl-10`} placeholder="Nom, entreprise ou tuteur…"/></span></Field>
+              <Field title="Année"><select className={controlClass} value={year} onChange={(event) => setYear(event.target.value)}><option value="">Toutes les années</option><option>M1</option><option>M2</option></select></Field>
+              <Field title="Statut"><select className={controlClass} value={state} onChange={(event) => setState(event.target.value)}><option value="">Tous les statuts</option>{Object.entries(placement).map(([key, { label }]) => <option key={key} value={key}>{label}</option>)}</select></Field>
+            </div>
+            <div className="my-3 flex min-h-11 flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-upjv" role="status">{shown.length} {shown.length === 1 ? 'étudiant' : 'étudiants'}</p>
+              {unassigned && <button type="button" className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-soft px-3 text-sm font-semibold text-upjv" onClick={() => setUnassigned(false)}>Sans tuteur <Icon name="close" size={16}/><span className="sr-only"> : retirer le filtre</span></button>}
+            </div>
+            <StageTable label="Étudiants de la promotion" headings={['Étudiant', 'Année', 'Entreprise', 'Contrat', 'Statut', 'Tuteur universitaire']}>
+              {shown.map((record) => <tr key={record.id} onClick={(event) => {
+                if (!(event.target instanceof Element) || !event.target.closest('button')) {
+                  event.currentTarget.querySelector('button')?.focus()
+                  openStudent(record)
+                }
+              }} className="cursor-pointer hover:bg-page">
+                <th scope="row" className="px-4"><button type="button" onClick={() => openStudent(record)} className="flex min-h-12 items-center gap-2 rounded-lg text-left text-sm font-semibold text-upjv hover:underline">
+                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft">{nameInitials(record.name)}</span>{record.name}
+                </button></th>
+                <td className={tableCell}>{record.year}</td><td className={tableCell}>{record.company || 'Non renseignée'}</td><td className={tableCell}>{record.contract || 'Non renseigné'}</td>
+                <td className={tableCell}><StatusBadge state={placement[record.state].color}>{placement[record.state].label}</StatusBadge></td>
+                <td className={tableCell}>{stageTutorName(record.tutor)}</td>
+              </tr>)}
+              {!shown.length && <tr><td className="p-5 text-center text-sm" colSpan={6}>Aucun étudiant ne correspond aux filtres.</td></tr>}
+            </StageTable>
+          </section>}
+          {section === 'Gestion des tuteurs' && <section className={`${panelClass} p-4 sm:p-6`} aria-label="Affectations des tuteurs">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+              <PanelHeading icon="users" title="Tuteurs universitaires" description={`${records.filter((record) => !record.tutor).length} dossier(s) sans tuteur universitaire.`}/>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={primary} onClick={() => openAssignment('assigner')}><Icon name="plus" size={18}/>Affecter un étudiant</button>
+                <button type="button" className={secondary} onClick={() => openAssignment('changer')}>Changer le tuteur</button>
+              </div>
+            </div>
+            <StageTable label="Liste des tuteurs universitaires" headings={['Tuteur', 'Nombre d’étudiants', 'Étudiants suivis']}>
+              {stageTutors.map((tutor) => {
+                const students = records.filter((record) => record.tutor === tutor.id)
+                return <tr key={tutor.id}>
+                  <th scope="row" className={tableCell}><div className="flex items-center gap-2 text-upjv"><span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-soft">{tutor.initials}</span>{tutor.name}</div></th>
+                  <td className={tableCell}>{students.length}</td>
+                  <td className={tableCell}>{students.length ? <div className="flex flex-wrap gap-2">{students.map((record) => <button type="button" key={record.id} className="min-h-11 cursor-pointer rounded-lg bg-soft px-2 text-left font-semibold text-upjv hover:underline" onClick={() => openAssignment('changer', record.id)} aria-label={`Changer le tuteur de ${record.name}`}>{record.name}</button>)}</div> : 'Aucun étudiant affecté'}</td>
+                </tr>
+              })}
+            </StageTable>
+          </section>}
+        </div>
+        <p className="mt-6 text-sm">Données de démonstration · Modifications conservées dans cet onglet jusqu’à son actualisation.</p>
+      </main>
+    </div>
+    <div role="status" className={toast ? 'fixed right-4 bottom-4 z-20 flex max-w-[calc(100%-32px)] items-center gap-2 rounded-lg bg-upjv px-4 py-3 text-sm font-semibold text-white shadow-lg' : 'sr-only'}>
+      {toast && <><Icon name="check" size={18}/>{toast}</>}
+    </div>
+
+    <dialog ref={drawer} aria-labelledby="titre-dossier-stages" className="fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-full max-w-[464px] overflow-y-auto rounded-l-lg border border-soft bg-white p-5 text-ink backdrop:bg-upjv/40 sm:p-6">
+      {selected && <>
+        <div className="flex items-start justify-between gap-3">
+          <div><p className="text-sm font-semibold">Dossier étudiant</p><h2 id="titre-dossier-stages" className="mt-1 text-2xl font-bold text-upjv">{selected.name}</h2></div>
+          <form method="dialog"><button ref={drawerClose} type="submit" aria-label="Fermer le dossier" className={`${secondary} w-12 px-0`}><Icon name="close"/></button></form>
+        </div>
+        <div role="tablist" aria-label="Dossier étudiant" className="mt-5 flex gap-2 border-b border-soft pb-2">
+          {['Informations', 'Historique'].map((label, index) => <button key={label} ref={(node) => { drawerTabs.current[index] = node }} id={`dossier-onglet-${index}`} role="tab" type="button" tabIndex={Number(showHistory) === index ? 0 : -1} aria-selected={Number(showHistory) === index} aria-controls="dossier-contenu"
+            onClick={() => setShowHistory(Boolean(index))} onKeyDown={(event) => {
+              if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+              event.preventDefault()
+              const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index
+              setShowHistory(Boolean(next)); drawerTabs.current[next]?.focus()
+            }}
+            className={`min-h-11 cursor-pointer rounded-lg px-3 text-sm font-semibold text-upjv ${Number(showHistory) === index ? 'bg-soft' : 'hover:bg-page'}`}>{label}</button>)}
+        </div>
+        <div id="dossier-contenu" role="tabpanel" aria-labelledby={`dossier-onglet-${Number(showHistory)}`} tabIndex={0} className="mt-4 rounded-lg">
+          {showHistory ? <ul className="divide-y divide-soft rounded-lg border border-soft px-3">
+            {selected.history.map(({ text, date }, index) => <li key={`${index}-${text}`} className="flex gap-3 py-3 text-sm"><span className="mt-1 text-upjv"><Icon name="clock" size={17}/></span><div className="min-w-0 break-words"><p className="whitespace-pre-wrap">{text}</p><time dateTime={date} className="mt-1 block font-semibold text-upjv">{fullDate(date)}</time></div></li>)}
+          </ul> : <>
+            <dl className="grid gap-3 rounded-lg bg-page p-4 text-sm">
+              {[['Année', selected.year], ['Entreprise', selected.company || 'Non renseignée'], ['Contrat', selected.contract || 'Non renseigné'], ['Tuteur universitaire', stageTutorName(selected.tutor)]].map(([label, value]) => <div key={label} className="flex flex-wrap justify-between gap-2"><dt>{label}</dt><dd className="font-semibold text-upjv">{value}</dd></div>)}
+              <div className="flex flex-wrap items-center justify-between gap-2"><dt>Statut</dt><dd><StatusBadge state={placement[selected.state].color}>{placement[selected.state].label}</StatusBadge></dd></div>
+            </dl>
+            <div className="mt-5 grid gap-2">
+              <button type="button" className={`${primary} disabled:cursor-not-allowed disabled:bg-soft disabled:text-upjv disabled:no-underline`} disabled={selected.year === 'M2'} onClick={() => {
+                updateStudent(selected.id, { year: 'M2' }, 'Passage en Master 2.'); setToast('Passage en Master 2 enregistré')
+              }}><Icon name="graduation" size={18}/>{selected.year === 'M2' ? 'Déjà en Master 2' : 'Passer en Master 2'}</button>
+              <button type="button" className={secondary} onClick={() => { setMessage(''); compose.current?.showModal() }}><Icon name="message" size={18}/>Envoyer un message</button>
+              <button type="button" className={secondary} onClick={() => removal.current?.showModal()}>Retirer de la promotion</button>
+            </div>
+          </>}
+        </div>
+      </>}
+    </dialog>
+
+    <dialog ref={removal} className={`${dialogClass} max-w-md`} aria-labelledby="titre-retrait">
+      <h2 id="titre-retrait" className="text-xl font-bold text-upjv">Confirmer la suppression ?</h2>
+      <p className="mt-2 text-sm leading-6">{selected?.name} ne figurera plus dans la promotion ni dans les affectations.</p>
+      <form className="mt-5 flex flex-wrap justify-end gap-2" onSubmit={(event) => {
+        event.preventDefault()
+        if (!selected) return
+        setRecords((current) => current.filter(({ id }) => id !== selected.id))
+        removal.current?.close(); drawer.current?.close(); setToast('Étudiant retiré de la promotion')
+      }}>
+        <button type="button" className={secondary} onClick={() => removal.current?.close()}>Annuler</button>
+        <button type="submit" className={primary}>Confirmer la suppression</button>
+      </form>
+    </dialog>
+
+    <dialog ref={compose} className={`${dialogClass} max-w-lg`} aria-labelledby="titre-message-responsable">
+      <h2 id="titre-message-responsable" className="text-xl font-bold text-upjv">Envoyer un message</h2>
+      <p className="mt-2 text-sm">Destinataire : <strong>{selected?.name}</strong></p>
+      <p className="mt-2 text-sm">En mode démonstration, le message est consigné dans l’historique du dossier et n’est pas envoyé au destinataire.</p>
+      <form className="mt-4 grid gap-4" onSubmit={(event) => {
+        event.preventDefault()
+        if (!selected || !message.trim()) return
+        updateStudent(selected.id, {}, `Message de Mme Barry : ${message.trim()}`)
+        compose.current?.close(); setShowHistory(true)
+        requestAnimationFrame(() => drawerTabs.current[1]?.focus())
+      }}>
+        <Field title="Message"><textarea className={controlClass} rows={4} value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} required/></Field>
+        <div className="flex flex-wrap justify-end gap-2"><button type="button" className={secondary} onClick={() => compose.current?.close()}>Annuler</button><button type="submit" disabled={!message.trim()} className={`${primary} disabled:cursor-not-allowed disabled:bg-soft disabled:text-upjv disabled:no-underline`}>Envoyer</button></div>
+      </form>
+    </dialog>
+
+    <dialog ref={assign} className={`${dialogClass} max-w-md`} aria-labelledby="titre-affectation">
+      <h2 id="titre-affectation" className="text-xl font-bold text-upjv">{assignment.mode === 'assigner' ? 'Affecter un étudiant' : 'Changer le tuteur'}</h2>
+      <form className="mt-5 grid gap-4" onSubmit={confirmAssignment}>
+        <Field title="Étudiant"><select className={controlClass} value={assignment.student} onChange={(event) => {
+          const nextId = event.target.value
+          setAssignment((current) => ({ ...current, student: nextId, tutor: '' }))
+        }} required><option value="">{assignable.length ? 'Choisir un étudiant' : 'Aucun étudiant disponible'}</option>{assignable.map((record) => <option key={record.id} value={record.id}>{record.name} · {record.year}</option>)}</select></Field>
+        <Field title="Nouveau tuteur"><select className={controlClass} value={assignment.tutor} onChange={(event) => {
+          const nextTutor = event.target.value
+          setAssignment((current) => ({ ...current, tutor: nextTutor }))
+        }} required><option value="">Choisir un tuteur</option>{stageTutors.filter((tutor) => tutor.id !== currentTutor).map((tutor) => <option key={tutor.id} value={tutor.id}>{tutor.name}</option>)}</select></Field>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-soft pt-4"><button type="button" className={secondary} onClick={() => assign.current?.close()}>Annuler</button><button type="submit" disabled={!assignment.student || !assignment.tutor} className={`${primary} disabled:cursor-not-allowed disabled:bg-soft disabled:text-upjv disabled:no-underline`}>Confirmer l’affectation</button></div>
+      </form>
+    </dialog>
+  </div>
+}
+
 export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [stageRecords, setStageRecords] = useState(stageSeeds)
   const followData = useFollowData()
   const main = useRef<HTMLElement>(null)
 
@@ -1126,6 +1464,7 @@ export default function App() {
   if (profile?.frame === 2) return <FollowWorkspace data={followData}/>
   if (profile?.frame === 5) return <TutorWorkspace key={profile.key} data={followData} tutor={participants[1]}/>
   if (profile?.frame === 6) return <TutorWorkspace key={profile.key} data={followData} tutor={participants[2]}/>
+  if (profile?.key === 'responsable-stages') return <StagesWorkspace records={stageRecords} setRecords={setStageRecords}/>
 
   return <main ref={main} tabIndex={-1} className="relative isolate grid min-h-dvh place-items-center bg-page px-4 py-6 text-ink sm:px-8">
     <Background/>
