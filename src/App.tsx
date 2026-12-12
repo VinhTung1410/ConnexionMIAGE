@@ -162,16 +162,14 @@ function Login({ onSelect }: { onSelect: (profile: Profile) => void }) {
   </>
 }
 
-const administration = {
-    title: 'Administration',
-    description: 'Consultez les profils et les accès de démonstration.',
-    label: 'Compte de démonstration',
-    rows: [
-      ['Camille Moreau', 'Étudiant', 'validé'],
-      ['Sophie Laurent', 'Tuteur universitaire', 'validé'],
-      ['Paul Girard', 'Tuteur entreprise', 'en-attente'],
-    ],
-} as const
+type Account = { id: string; name: string; role: Profile['key']; active: boolean; lastLogin: string }
+const accountSeeds = (): Account[] => [
+  { id: 'lea', name: 'Léa Martin', role: 'etudiant', active: true, lastLogin: localDate() },
+  { id: 'lapujade', name: 'Mme Lapujade', role: 'tuteur-universitaire', active: true, lastLogin: localDate(-1) },
+  { id: 'girard', name: 'Paul Girard', role: 'tuteur-entreprise', active: true, lastLogin: localDate(-2) },
+  { id: 'barry', name: 'Mme Barry', role: 'responsable-stages', active: true, lastLogin: localDate(-3) },
+  { id: 'archive', name: 'Compte 2024', role: 'etudiant', active: false, lastLogin: '2024-12-18' },
+]
 
 const badges = {
   'validé': { text: 'Validé', color: 'bg-[#E3F3E9] text-[#185B36]' },
@@ -179,30 +177,118 @@ const badges = {
   'urgent': { text: 'Urgent', color: 'bg-[#FCE8E8] text-[#9C232A]' },
 }
 
-function Workspace({ profile }: { profile: Extract<Profile, { frame: 4 }> }) {
-  const content = administration
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [profile])
+const accountVariants = {
+  actif: { badge: 'Actif', colors: badges.validé.color, action: 'Désactiver', row: 'bg-white' },
+  désactivé: { badge: 'Désactivé', colors: 'bg-page text-ink border border-ink/20', action: 'Réactiver', row: 'bg-page' },
+} as const
 
-  return <section className="w-full max-w-4xl rounded-lg border border-soft bg-white p-6 sm:p-10" aria-labelledby="titre-espace">
-    <header className="flex flex-wrap items-center justify-between gap-4">
-      <Logo icon={profile.icon}>{profile.name}</Logo>
-      <a href="#connexion" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-upjv underline underline-offset-4"><Icon name="exit" size={17}/>Se déconnecter</a>
+function AccountRow({ account, onRole, onStatus }: { account: Account; onRole: () => void; onStatus: () => void }) {
+  const variant = accountVariants[account.active ? 'actif' : 'désactivé']
+  const role = profiles.find(({ key }) => key === account.role)
+  const actionClass = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-upjv/25 bg-white px-3 text-sm font-semibold whitespace-nowrap text-upjv hover:border-upjv hover:bg-soft'
+  return <tr className={variant.row}>
+    <th scope="row" className="px-4 py-3 text-left text-sm font-semibold text-upjv">
+      <span className="flex items-center gap-3"><span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-soft text-upjv">{nameInitials(account.name)}</span>{account.name}</span>
+    </th>
+    <td className="px-4 py-3 text-sm"><span className="inline-block max-w-60 rounded-lg bg-soft px-2 py-1 font-semibold text-upjv">{role?.name}</span></td>
+    <td className="px-4 py-3"><span className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold ${variant.colors}`}><Icon name={account.active ? 'check' : 'lock'} size={13}/>{variant.badge}</span></td>
+    <td className="px-4 py-3 text-sm"><time className="whitespace-nowrap" dateTime={account.lastLogin}>{fullDate(account.lastLogin)}</time></td>
+    <td className="px-4 py-3"><div className="flex flex-wrap gap-2">
+      <button type="button" className={actionClass} onClick={onRole} aria-label={`Affecter un rôle à ${account.name}`}>Affecter un rôle</button>
+      <button type="button" className={actionClass} onClick={onStatus} aria-label={`${variant.action} : ${account.name}`}>{variant.action}</button>
+    </div></td>
+  </tr>
+}
+
+function Workspace({ profile, accounts, setAccounts }: {
+  profile: Extract<Profile, { frame: 4 }>; accounts: Account[]; setAccounts: (update: (current: Account[]) => Account[]) => void
+}) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const roleDialog = useRef<HTMLDialogElement>(null)
+  const statusDialog = useRef<HTMLDialogElement>(null)
+  const [selectedId, setSelectedId] = useState('')
+  const [role, setRole] = useState<Profile['key']>('etudiant')
+  const [toast, setToast] = useState<{ text: string } | null>(null)
+  const selected = accounts.find(({ id }) => id === selectedId)
+  const activeCount = accounts.filter(({ active }) => active).length
+  useEffect(() => { heading.current?.focus() }, [profile])
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 4500)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  function saveRole(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected) return
+    setAccounts((current) => current.map((account) => account.id === selected.id ? { ...account, role } : account))
+    roleDialog.current?.close()
+    setToast({ text: 'Rôle mis à jour.' })
+  }
+
+  function toggleStatus(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected) return
+    const active = !selected.active
+    setAccounts((current) => current.map((account) => account.id === selected.id ? { ...account, active } : account))
+    statusDialog.current?.close()
+    setToast({ text: active ? 'Compte réactivé.' : 'Compte désactivé.' })
+  }
+
+  return <section className="w-full max-w-[1120px] rounded-lg border border-soft bg-white" aria-labelledby="titre-espace">
+    <header className="flex flex-wrap items-center justify-between gap-3 rounded-t-lg bg-upjv px-5 py-3 text-white sm:px-8">
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name={profile.icon}/></span>
+        <span className="text-sm font-semibold">{profile.name}<span className="block font-normal text-soft">Master MIAGE</span></span>
+      </div>
+      <a href="#connexion" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm font-semibold hover:bg-white/15"><Icon name="exit" size={17}/>Se déconnecter</a>
     </header>
-    <h1 ref={heading} tabIndex={-1} id="titre-espace" className="mt-6 text-3xl font-bold tracking-tight text-upjv">{content.title}</h1>
-    <p className="mt-2 text-sm leading-6">{content.description}</p>
-    <table className="mt-6 w-full border-separate border-spacing-0 text-left text-sm">
-      <thead className="bg-upjv text-white">
-        <tr><th scope="col" className="rounded-tl-lg p-2 sm:p-4">{content.label}</th><th scope="col" className="p-2 sm:p-4">Profil</th><th scope="col" className="rounded-tr-lg p-2 sm:p-4">Statut</th></tr>
-      </thead>
-      <tbody>
-        {content.rows.map(([name, detail, status]) => <tr key={name}>
-          <th scope="row" className="border-b border-soft p-2 font-semibold sm:p-4">{name}</th>
-          <td className="border-b border-soft p-2 sm:p-4">{detail}</td>
-          <td className="border-b border-soft p-2 sm:p-4"><span className={`inline-block rounded-lg px-2 py-1 text-xs font-semibold ${badges[status].color}`}>{badges[status].text}</span></td>
-        </tr>)}
-      </tbody>
-    </table>
+    <div className="p-5 sm:p-8">
+      <h1 ref={heading} tabIndex={-1} id="titre-espace" className="text-[32px] leading-tight font-bold tracking-tight text-upjv sm:text-[36px]">Administration</h1>
+      <p className="mt-2 text-sm leading-6">Gérez les rôles et l’état des comptes de démonstration.</p>
+      <section className="mt-6 border-t border-soft pt-5" aria-labelledby="titre-comptes">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="titre-comptes" className="text-xl font-bold text-upjv">Comptes utilisateurs</h2>
+          <span className="rounded-lg bg-soft px-3 py-2 text-sm font-semibold text-upjv">{activeCount} sur {accounts.length} comptes actifs</span>
+        </div>
+        <StageTable label="Comptes utilisateurs" headings={['Nom', 'Rôle', 'Statut', 'Dernière connexion', 'Actions']}>
+          {accounts.map((account) => <AccountRow key={account.id} account={account} onRole={() => {
+            setSelectedId(account.id)
+            setRole(account.role)
+            roleDialog.current?.showModal()
+          }} onStatus={() => {
+            setSelectedId(account.id)
+            statusDialog.current?.showModal()
+          }}/>)}
+        </StageTable>
+      </section>
+      <p className="mt-5 text-sm leading-6">Les modifications restent dans cet onglet jusqu’à son actualisation. Elles ne changent pas l’accès aux cadres du prototype.</p>
+    </div>
+    <div role="status" className={toast ? 'fixed right-4 bottom-4 z-20 flex max-w-[calc(100%-32px)] items-center gap-2 rounded-lg bg-upjv px-4 py-3 text-sm font-semibold text-white shadow-lg' : 'sr-only'}>
+      {toast && <><Icon name="check" size={18}/>{toast.text}</>}
+    </div>
+
+    <dialog ref={roleDialog} className={`${dialogClass} max-w-lg`} aria-labelledby="titre-role-compte">
+      <h2 id="titre-role-compte" className="text-xl font-bold text-upjv">Affecter un rôle à {selected?.name}</h2>
+      <form onSubmit={saveRole} className="mt-5 grid gap-4">
+        <Field title="Rôle"><select className={controlClass} value={role} onChange={(event) => setRole(event.target.value as Profile['key'])}>
+          {profiles.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
+        </select></Field>
+        <div className="flex flex-wrap justify-end gap-2 border-t border-soft pt-4">
+          <button type="button" className={secondary} onClick={() => roleDialog.current?.close()}>Annuler</button>
+          <button type="submit" className={primary}>Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog ref={statusDialog} className={`${dialogClass} max-w-md`} aria-labelledby="titre-statut-compte" aria-describedby="description-statut-compte">
+      <h2 id="titre-statut-compte" className="text-xl font-bold text-upjv">{selected?.active ? 'Désactiver ce compte ?' : 'Réactiver ce compte ?'}</h2>
+      <p id="description-statut-compte" className="mt-2 text-sm leading-6">{selected?.active ? 'L’utilisateur ne pourra plus se connecter. Ses données sont conservées.' : `${selected?.name ?? ''} retrouvera le statut Actif.`}</p>
+      <form onSubmit={toggleStatus} className="mt-5 flex flex-wrap justify-end gap-2 border-t border-soft pt-4">
+        <button type="button" className={secondary} onClick={() => statusDialog.current?.close()}>Annuler</button>
+        <button type="submit" className={primary}>Confirmer</button>
+      </form>
+    </dialog>
   </section>
 }
 
@@ -1541,6 +1627,7 @@ function YearWorkspace({ records }: { records: readonly StageStudent[] }) {
 export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [stageRecords, setStageRecords] = useState(stageSeeds)
+  const [accounts, setAccounts] = useState(accountSeeds)
   const followData = useFollowData()
   const main = useRef<HTMLElement>(null)
 
@@ -1567,7 +1654,7 @@ export default function App() {
   return <main ref={main} tabIndex={-1} className="relative isolate grid min-h-dvh place-items-center bg-page px-4 py-6 text-ink sm:px-8">
     <Background/>
     <div className="relative flex w-full flex-col items-center gap-4">
-      {profile ? <Workspace profile={profile}/> : <Login onSelect={selectProfile}/>}
+      {profile ? <Workspace profile={profile} accounts={accounts} setAccounts={setAccounts}/> : <Login onSelect={selectProfile}/>}
       <p className="flex items-center justify-center gap-2 text-center text-sm leading-6"><Icon name="shield" size={16}/>Prototype de démonstration · Aucune donnée enregistrée</p>
     </div>
   </main>
