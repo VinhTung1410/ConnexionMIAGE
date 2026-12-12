@@ -1,4 +1,5 @@
 import { createElement, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { spreadsheet } from './excel'
 
 const pictograms = {
   graduation: <><path d="m2 10 10-5 10 5-10 5-10-5Zm4 2v5c3 3 9 3 12 0v-5m4-2v6"/></>,
@@ -44,7 +45,7 @@ const profiles = [
   { key: 'tuteur-universitaire', name: 'Tuteur universitaire', icon: 'book', frame: 5 },
   { key: 'tuteur-entreprise', name: 'Tuteur entreprise', icon: 'briefcase', frame: 6 },
   { key: 'responsable-stages', name: 'Responsable des stages et de l’alternance', icon: 'clipboard', frame: 3 },
-  { key: 'responsable-annee', name: 'Responsable d’année', icon: 'calendar', frame: 3 },
+  { key: 'responsable-annee', name: 'Responsable d’année', icon: 'calendar', frame: 7 },
   { key: 'administrateur', name: 'Administrateur', icon: 'shield', frame: 4 },
 ] as const
 
@@ -161,18 +162,7 @@ function Login({ onSelect }: { onSelect: (profile: Profile) => void }) {
   </>
 }
 
-const workspaces = {
-  3: {
-    title: 'Pilotage des stages et de l’alternance',
-    description: 'Consultez les dossiers de la promotion de Master MIAGE.',
-    label: 'Dossier étudiant',
-    rows: [
-      ['Camille Moreau', 'Stage', 'validé'],
-      ['Yanis Bernard', 'Alternance', 'en-attente'],
-      ['Lina Lefèvre', 'Stage', 'urgent'],
-    ],
-  },
-  4: {
+const administration = {
     title: 'Administration',
     description: 'Consultez les profils et les accès de démonstration.',
     label: 'Compte de démonstration',
@@ -181,7 +171,6 @@ const workspaces = {
       ['Sophie Laurent', 'Tuteur universitaire', 'validé'],
       ['Paul Girard', 'Tuteur entreprise', 'en-attente'],
     ],
-  },
 } as const
 
 const badges = {
@@ -190,21 +179,21 @@ const badges = {
   'urgent': { text: 'Urgent', color: 'bg-[#FCE8E8] text-[#9C232A]' },
 }
 
-function Workspace({ profile }: { profile: Extract<Profile, { frame: 3 | 4 }> }) {
-  const content = workspaces[profile.frame]
+function Workspace({ profile }: { profile: Extract<Profile, { frame: 4 }> }) {
+  const content = administration
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [profile])
 
   return <section className="w-full max-w-4xl rounded-lg border border-soft bg-white p-6 sm:p-10" aria-labelledby="titre-espace">
-    <div className="flex flex-wrap items-center justify-between gap-4">
+    <header className="flex flex-wrap items-center justify-between gap-4">
       <Logo icon={profile.icon}>{profile.name}</Logo>
-      <a href="#connexion" className="inline-flex min-h-11 items-center text-sm font-semibold text-upjv underline underline-offset-4">Retour à la connexion</a>
-    </div>
+      <a href="#connexion" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-upjv underline underline-offset-4"><Icon name="exit" size={17}/>Se déconnecter</a>
+    </header>
     <h1 ref={heading} tabIndex={-1} id="titre-espace" className="mt-6 text-3xl font-bold tracking-tight text-upjv">{content.title}</h1>
     <p className="mt-2 text-sm leading-6">{content.description}</p>
     <table className="mt-6 w-full border-separate border-spacing-0 text-left text-sm">
       <thead className="bg-upjv text-white">
-        <tr><th scope="col" className="rounded-tl-lg p-2 sm:p-4">{content.label}</th><th scope="col" className="p-2 sm:p-4">{profile.frame === 3 ? 'Parcours' : 'Profil'}</th><th scope="col" className="rounded-tr-lg p-2 sm:p-4">Statut</th></tr>
+        <tr><th scope="col" className="rounded-tl-lg p-2 sm:p-4">{content.label}</th><th scope="col" className="p-2 sm:p-4">Profil</th><th scope="col" className="rounded-tr-lg p-2 sm:p-4">Statut</th></tr>
       </thead>
       <tbody>
         {content.rows.map(([name, detail, status]) => <tr key={name}>
@@ -1441,6 +1430,114 @@ function StagesWorkspace({ records, setRecords }: { records: StageStudent[]; set
   </div>
 }
 
+const yearSections = [
+  { title: 'Tableau de bord', icon: 'dashboard' },
+  { title: 'Étudiants', icon: 'graduation' },
+] as const
+const yearColumns = ['Étudiant', 'Entreprise', 'Contrat', 'Statut', 'Tuteur']
+
+function YearWorkspace({ records }: { records: readonly StageStudent[] }) {
+  const [view, setView] = useState<(typeof yearSections)[number]['title']>('Tableau de bord')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const students = records.filter(({ year }) => year === 'M2')
+  const indicators = [
+    { title: 'Étudiants avec entreprise', icon: 'briefcase', value: students.filter(({ company }) => Boolean(company)).length, note: 'Entreprise renseignée' },
+    { title: 'En recherche d’entreprise', icon: 'search', value: students.filter(({ state }) => state === 'en-recherche').length, note: 'Recherche en cours' },
+    { title: 'Sans tuteur', icon: 'users', value: students.filter(({ tutor }) => !tutor).length, note: 'Tuteur universitaire non renseigné' },
+  ] as const
+
+  useEffect(() => { heading.current?.focus() }, [])
+
+  function exportYear() {
+    const rows = students.map((record) => [
+      record.name, record.company || 'Non renseignée', record.contract || 'Non renseigné', placement[record.state].label, stageTutorName(record.tutor),
+    ])
+    const url = URL.createObjectURL(spreadsheet([yearColumns, ...rows]))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'suivi-promotion-miage-m2.xlsx'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  return <div className="min-h-dvh bg-page text-ink">
+    <header className="flex flex-wrap items-center justify-between gap-4 bg-upjv px-4 py-3 text-white sm:px-8">
+      <div className="flex min-w-0 items-center gap-4">
+        <div className="flex min-w-0 items-center gap-3 rounded-lg bg-white px-3 py-2">
+          <BrandLogo file="upjv-bleu.png" name="UPJV" width={802} height={929} className="h-10 w-auto shrink-0"/>
+          <div aria-hidden="true" className="h-8 w-px shrink-0 bg-soft"/>
+          <BrandLogo file="miage-amiens.png" name="MIAGE Amiens" width={1024} height={235} className="h-auto min-w-0 w-24"/>
+        </div>
+        <p className="hidden text-sm leading-5 font-semibold sm:block">Suivi des étudiants<br/><span className="font-normal text-soft">Master MIAGE</span></p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">ML</span>
+        <p className="text-sm leading-5 font-semibold">Mme Lapujade <span className="font-normal text-soft">– Responsable d’année M2</span></p>
+        <a href="#connexion" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm font-semibold hover:bg-white/15"><Icon name="exit" size={17}/>Se déconnecter</a>
+      </div>
+    </header>
+    <div className="grid min-h-[calc(100dvh-80px)] lg:grid-cols-[240px_minmax(0,1fr)]">
+      <aside className="flex flex-col bg-upjv p-4 text-white lg:border-t lg:border-white/20 lg:pt-8">
+        <p className="mb-3 hidden px-3 text-sm font-semibold text-soft lg:block">Navigation</p>
+        <nav aria-label="Navigation de consultation" className="flex flex-wrap gap-2 lg:flex-col">
+          {yearSections.map(({ title, icon }) => <button key={title} type="button" aria-current={view === title ? 'page' : undefined} onClick={() => setView(title)}
+            className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold ${view === title ? 'bg-soft text-upjv focus-visible:outline-white' : 'text-white hover:bg-white/15'}`}>
+            <Icon name={icon}/>{title}{view === title && <span className="ml-auto hidden lg:block"><Icon name="chevron" size={16}/></span>}
+          </button>)}
+        </nav>
+        <p className="mt-auto hidden items-center gap-2 border-t border-white/20 px-3 pt-4 text-sm text-soft lg:flex"><Icon name="shield" size={16}/>Mode démonstration</p>
+      </aside>
+      <main className="mx-auto w-full max-w-[1360px] min-w-0 p-4 sm:p-8 xl:px-10">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Icon name="graduation" size={17}/>Master MIAGE <Icon name="chevron" size={14}/><span className="font-semibold text-upjv">Promotion M2</span>
+        </div>
+        <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 ref={heading} tabIndex={-1} className="text-[30px] leading-tight font-bold tracking-[-0.035em] text-upjv sm:text-[36px]">Responsable d’année – Consultation</h1>
+            <p className="mt-2 text-sm leading-6 sm:text-base">Consultez les stages, les contrats et les affectations de la promotion M2.</p>
+          </div>
+          <button type="button" className={primary} onClick={exportYear}><Icon name="download" size={18}/>Exporter vers Excel</button>
+        </div>
+        <div className="mt-4 inline-flex items-center gap-2 rounded-lg bg-soft px-3 py-2 text-sm font-semibold text-upjv"><Icon name="lock" size={16}/>Consultation uniquement</div>
+
+        <div className="mt-6 border-t border-soft pt-6">
+          {view === 'Tableau de bord' && <section aria-labelledby="titre-tableau-m2">
+            <h2 id="titre-tableau-m2" className="text-xl font-bold text-upjv">Tableau de bord</h2>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              {indicators.map(({ title, icon, value, note }) => <article key={title} className={`${panelClass} flex min-w-0 items-start gap-3 p-4 sm:flex-col xl:flex-row xl:gap-4 xl:p-5`}>
+                <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-upjv"><Icon name={icon}/></span>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-upjv">{title}</h3>
+                  <p className="mt-2 text-[32px] leading-none font-bold tabular-nums text-upjv">{value}</p>
+                  <p className="mt-2 text-sm leading-5">{note}</p>
+                </div>
+              </article>)}
+            </div>
+          </section>}
+
+          <section className={`${panelClass} p-4 sm:p-6 ${view === 'Tableau de bord' ? 'mt-6' : ''}`} aria-labelledby="titre-etudiants-m2">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div><h2 id="titre-etudiants-m2" className="text-xl font-bold text-upjv">Étudiants de Master 2</h2><p className="mt-1 text-sm leading-6">Situation en entreprise et tutorat universitaire.</p></div>
+              <span className="rounded-lg bg-soft px-3 py-2 text-sm font-semibold text-upjv">{students.length} {students.length === 1 ? 'étudiant' : 'étudiants'}</span>
+            </div>
+            <StageTable headings={yearColumns} label="Situation des étudiants de Master 2">
+              {students.map((record) => <tr key={record.id}>
+                <th scope="row" className={tableCell}><div className="flex items-center gap-2 font-semibold text-upjv"><span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-soft">{nameInitials(record.name)}</span>{record.name}</div></th>
+                <td className={tableCell}>{record.company || 'Non renseignée'}</td>
+                <td className={tableCell}>{record.contract || 'Non renseigné'}</td>
+                <td className={tableCell}><StatusBadge state={placement[record.state].color}>{placement[record.state].label}</StatusBadge></td>
+                <td className={tableCell}>{stageTutorName(record.tutor)}</td>
+              </tr>)}
+              {!students.length && <tr><td colSpan={5} className="p-5 text-center text-sm">Aucun étudiant dans la promotion M2.</td></tr>}
+            </StageTable>
+          </section>
+        </div>
+        <p className="mt-6 text-sm">Données de démonstration · Consultation de la promotion M2 dans cet onglet.</p>
+      </main>
+    </div>
+  </div>
+}
+
 export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [stageRecords, setStageRecords] = useState(stageSeeds)
@@ -1465,6 +1562,7 @@ export default function App() {
   if (profile?.frame === 5) return <TutorWorkspace key={profile.key} data={followData} tutor={participants[1]}/>
   if (profile?.frame === 6) return <TutorWorkspace key={profile.key} data={followData} tutor={participants[2]}/>
   if (profile?.key === 'responsable-stages') return <StagesWorkspace records={stageRecords} setRecords={setStageRecords}/>
+  if (profile?.frame === 7) return <YearWorkspace records={stageRecords}/>
 
   return <main ref={main} tabIndex={-1} className="relative isolate grid min-h-dvh place-items-center bg-page px-4 py-6 text-ink sm:px-8">
     <Background/>
