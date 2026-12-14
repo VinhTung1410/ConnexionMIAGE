@@ -1,1 +1,10 @@
-{}
+{
+  "description": "Facilite le suivi des stages et de l’alternance des étudiants du Master MIAGE, avec un accès adapté aux étudiants, tuteurs et responsables universitaires.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
