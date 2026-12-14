@@ -1,5 +1,7 @@
 import { createElement, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { spreadsheet } from './excel'
+import upjvLogo from './upjv-bleu.png';
+import miageLogo from './miage-amiens.png';
 
 const pictograms = {
     graduation: <><path d="m2 10 10-5 10 5-10 5-10-5Zm4 2v5c3 3 9 3 12 0v-5m4-2v6" /></>,
@@ -108,7 +110,7 @@ function Login({ onSelect }: { onSelect: (profile: Profile) => void }) {
             <header className="text-center">
                 <div className="flex items-center justify-center gap-4 sm:gap-6">
                     <img
-                        src="/logos/upjv-bleu.png"
+                        src={upjvLogo}
                         alt="Université de Picardie Jules Verne (UPJV)"
                         width={802}
                         height={929}
@@ -116,7 +118,7 @@ function Login({ onSelect }: { onSelect: (profile: Profile) => void }) {
                     />
                     <div aria-hidden="true" className="h-10 w-px shrink-0 bg-soft" />
                     <img
-                        src="/logos/miage-amiens.png"
+                        src={miageLogo}
                         alt="MIAGE Amiens – Réseau des MIAGE de France"
                         width={1024}
                         height={235}
