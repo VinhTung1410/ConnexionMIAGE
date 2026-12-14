@@ -696,10 +696,22 @@ function FollowShell({ person, role, initials, section, onSection, activity, int
     return <div className="min-h-dvh bg-page text-ink">
         <header className="relative flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-upjv px-4 py-3 text-white sm:px-8">
             <div className="flex min-w-0 items-center gap-4">
-                <div className="flex min-w-0 items-center gap-3 rounded-lg bg-white px-3 py-2">
-                    <BrandLogo file="upjv-bleu.png" name="UPJV" width={802} height={929} className="h-10 w-auto shrink-0" />
-                    <div aria-hidden="true" className="h-8 w-px shrink-0 bg-soft" />
-                    <BrandLogo file="miage-amiens.png" name="MIAGE Amiens" width={1024} height={235} className="h-auto min-w-0 w-24" />
+                <div className="flex items-center justify-center gap-4 sm:gap-6">
+                    <img
+                        src={upjvLogo}
+                        alt="Université de Picardie Jules Verne (UPJV)"
+                        width={802}
+                        height={929}
+                        className="h-14 w-auto shrink-0 sm:h-[72px]"
+                    />
+                    <div aria-hidden="true" className="h-10 w-px shrink-0 bg-soft" />
+                    <img
+                        src={miageLogo}
+                        alt="MIAGE Amiens – Réseau des MIAGE de France"
+                        width={1024}
+                        height={235}
+                        className="h-auto min-w-0 w-40 object-contain sm:w-52"
+                    />
                 </div>
                 <p className="hidden text-sm leading-5 font-semibold sm:block">Suivi des étudiants<br /><span className="font-normal text-soft">Master MIAGE</span></p>
             </div>
@@ -1357,10 +1369,22 @@ function StagesWorkspace({ records, setRecords }: { records: StageStudent[]; set
     return <div className="min-h-dvh bg-page text-ink">
         <header className="flex flex-wrap items-center justify-between gap-4 bg-upjv px-4 py-3 text-white sm:px-8">
             <div className="flex items-center gap-4">
-                <div className="flex min-w-0 items-center gap-3 rounded-lg bg-white px-3 py-2">
-                    <BrandLogo file="upjv-bleu.png" name="UPJV" width={802} height={929} className="h-10 w-auto shrink-0" />
-                    <div aria-hidden="true" className="h-8 w-px shrink-0 bg-soft" />
-                    <BrandLogo file="miage-amiens.png" name="MIAGE Amiens" width={1024} height={235} className="h-auto min-w-0 w-24" />
+                <div className="flex items-center justify-center gap-4 sm:gap-6">
+                    <img
+                        src={upjvLogo}
+                        alt="Université de Picardie Jules Verne (UPJV)"
+                        width={802}
+                        height={929}
+                        className="h-14 w-auto shrink-0 sm:h-[72px]"
+                    />
+                    <div aria-hidden="true" className="h-10 w-px shrink-0 bg-soft" />
+                    <img
+                        src={miageLogo}
+                        alt="MIAGE Amiens – Réseau des MIAGE de France"
+                        width={1024}
+                        height={235}
+                        className="h-auto min-w-0 w-40 object-contain sm:w-52"
+                    />
                 </div>
                 <p className="hidden text-sm leading-5 font-semibold sm:block">Suivi des étudiants<br /><span className="font-normal text-soft">Master MIAGE</span></p>
             </div>
@@ -1564,10 +1588,22 @@ function YearWorkspace({ records }: { records: readonly StageStudent[] }) {
     return <div className="min-h-dvh bg-page text-ink">
         <header className="flex flex-wrap items-center justify-between gap-4 bg-upjv px-4 py-3 text-white sm:px-8">
             <div className="flex min-w-0 items-center gap-4">
-                <div className="flex min-w-0 items-center gap-3 rounded-lg bg-white px-3 py-2">
-                    <BrandLogo file="upjv-bleu.png" name="UPJV" width={802} height={929} className="h-10 w-auto shrink-0" />
-                    <div aria-hidden="true" className="h-8 w-px shrink-0 bg-soft" />
-                    <BrandLogo file="miage-amiens.png" name="MIAGE Amiens" width={1024} height={235} className="h-auto min-w-0 w-24" />
+                <div className="flex items-center justify-center gap-4 sm:gap-6">
+                    <img
+                        src={upjvLogo}
+                        alt="Université de Picardie Jules Verne (UPJV)"
+                        width={802}
+                        height={929}
+                        className="h-14 w-auto shrink-0 sm:h-[72px]"
+                    />
+                    <div aria-hidden="true" className="h-10 w-px shrink-0 bg-soft" />
+                    <img
+                        src={miageLogo}
+                        alt="MIAGE Amiens – Réseau des MIAGE de France"
+                        width={1024}
+                        height={235}
+                        className="h-auto min-w-0 w-40 object-contain sm:w-52"
+                    />
                 </div>
                 <p className="hidden text-sm leading-5 font-semibold sm:block">Suivi des étudiants<br /><span className="font-normal text-soft">Master MIAGE</span></p>
             </div>
