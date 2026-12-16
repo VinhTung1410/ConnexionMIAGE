@@ -1412,7 +1412,7 @@ function StagesWorkspace({ records, setRecords }: { records: StageStudent[]; set
                         <h1 ref={heading} tabIndex={-1} className="mt-4 text-[32px] leading-tight font-bold tracking-[-0.035em] text-upjv sm:text-[36px]">{section}</h1>
                         <p className="mt-2 text-sm leading-6 sm:text-base">{currentSection.intro}</p>
                     </div>
-                    <button type="button" className={primary} onClick={exportPromotion}><Icon name="download" size={18} />Télécharger le fichier Mon Master</button>
+                    <button type="button" className={primary} onClick={exportPromotion}><Icon name="download" size={18} />Télécharger le fichier Excels</button>
                 </div>
                 <div className="mt-6 border-t border-soft pt-6">
                     {section === 'Tableau de bord' && <StageDashboard records={records} onStudent={openStudent} onFilter={(nextYear, nextState, withoutTutor = false) => {
