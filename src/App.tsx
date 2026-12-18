@@ -179,7 +179,7 @@ function Login({ onSelect }: { onSelect: (profile: Profile) => void }) {
 
 type Account = { id: string; name: string; role: Profile['key']; active: boolean; lastLogin: string }
 const accountSeeds = (): Account[] => [
-    { id: 'lea', name: 'Léa Martin', role: 'etudiant', active: true, lastLogin: localDate() },
+    { id: 'lea', name: 'Diop Léo', role: 'etudiant', active: true, lastLogin: localDate() },
     { id: 'lapujade', name: 'Mme Lapujade', role: 'tuteur-universitaire', active: true, lastLogin: localDate(-1) },
     { id: 'girard', name: 'Paul Girard', role: 'tuteur-entreprise', active: true, lastLogin: localDate(-2) },
     { id: 'barry', name: 'Mme Barry', role: 'responsable-stages', active: true, lastLogin: localDate(-3) },
@@ -309,7 +309,7 @@ function Workspace({ profile, accounts, setAccounts }: {
 
 const [student, universityTutor, companyTutor] = profiles
 const participants = [
-    { ...student, person: 'Léa Martin', initials: 'LM', shortRole: 'Étudiant' },
+    { ...student, person: 'Diop Léo', initials: 'LM', shortRole: 'Étudiant' },
     { ...universityTutor, person: 'Mme Lapujade', initials: 'ML', shortRole: 'Tuteur univ.' },
     { ...companyTutor, person: 'Paul Girard', initials: 'PG', shortRole: 'Tuteur entreprise' },
 ] as const
@@ -992,7 +992,7 @@ function FollowWorkspace({ data }: { data: FollowData }) {
     }
 
     return <>
-        <FollowShell person="Léa Martin" role="Étudiant" initials="LM" section={section} onSection={setSection} activity={activity}
+        <FollowShell person="Diop Léo" role="Étudiant" initials="LM" section={section} onSection={setSection} activity={activity}
             intro="Coordonnez le suivi des stages et de l’alternance."
             action={<button type="button" onClick={() => {
                 setFileName('')
@@ -1148,7 +1148,7 @@ function TutorSummaries({ data }: { data: FollowData }) {
             return
         }
         data.reviewSummary(target, 'urgent', comment.trim())
-        setFeedback(`Correction de la synthèse de la semaine ${target.week} transmise à Léa Martin dans la démonstration.`)
+        setFeedback(`Correction de la synthèse de la semaine ${target.week} transmise à Diop Léo dans la démonstration.`)
         correction.current?.close()
     }
 
@@ -1162,7 +1162,7 @@ function TutorSummaries({ data }: { data: FollowData }) {
                     <div className="flex min-w-0 flex-[1_1_300px] items-start gap-3">
                         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-soft text-sm font-bold text-upjv">LM</span>
                         <div className="min-w-0">
-                            <p className="text-sm">Léa Martin · Semaine {summary.week}</p>
+                            <p className="text-sm">Diop Léo · Semaine {summary.week}</p>
                             <h3 className="mt-1 break-words text-base font-bold text-upjv">{summary.title}</h3>
                             <p className="mt-1 flex min-w-0 items-center gap-2 break-all text-sm"><Icon name="clip" size={16} /><SummaryAttachment file={summary.file} /></p>
                         </div>
@@ -1232,7 +1232,7 @@ type StageStudent = {
 }
 const stageSeeds = (): StageStudent[] => {
     const records: Omit<StageStudent, 'history'>[] = [
-        { id: 'lea', name: 'Léa Martin', year: 'M1', company: 'Atelier Numérique Amiénois', contract: 'Stage', state: 'en-entreprise', tutor: 'lapujade' },
+        { id: 'lea', name: 'Diop Léo', year: 'M1', company: 'Atelier Numérique Amiénois', contract: 'Stage', state: 'en-entreprise', tutor: 'lapujade' },
         { id: 'yanis', name: 'Yanis Bernard', year: 'M1', company: '', contract: '', state: 'en-recherche', tutor: '' },
         { id: 'lina', name: 'Lina Lefèvre', year: 'M2', company: 'Solutions Picardes', contract: 'Alternance', state: 'en-attente', tutor: 'caracotte' },
         { id: 'camille', name: 'Camille Moreau', year: 'M2', company: 'Horizon Données', contract: 'Alternance', state: 'en-entreprise', tutor: 'lapujade' },
